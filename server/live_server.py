@@ -31,7 +31,7 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from fxbuyer import config, extras, intraday, ledger, naver, planner, telegram
+from fxbuyer import config, extras, freeview, intraday, ledger, naver, planner, telegram
 from server import plan_page
 
 POLL_SEC = int(os.environ.get("FX_POLL_SEC", "15"))
@@ -124,8 +124,9 @@ def _avg_rates() -> dict[str, float | None]:
 def _move_alert(cur: str, price: float, prev: float) -> None:
     """급변 알림: 뉴스를 새로 분석해서 이유와 함께 보냄 (별도 스레드)."""
     try:
-        def force_news(st):
+        def force_news(st):  # 뉴스·지표를 새로 받아 판단
             st.setdefault("news_cache", {})["ts"] = 0
+            st.setdefault("world_cache", {})["ts"] = 0
         _mutate_state(force_news)
         plan = refresh_plan()
         outlook = (plan or {}).get("outlooks", {}).get(cur)
@@ -182,6 +183,17 @@ def daily_extras(plan: dict, now: dt.datetime) -> None:
                 msgs.append(f"✈️ [{g['goal']}] 여행 잘 다녀오셨나요?\n"
                             "남은 엔화가 있으면 /leftover 30000 처럼 보내주세요. 보관/되팔기를 알려드릴게요.")
                 asked.append(g["goal"])
+        # 금리 결정 전날 18시: 내일 발표 예고 (이벤트마다 한 번)
+        done = st.setdefault("event_alerted", [])
+        for e in (plan.get("world") or {}).get("events", []):
+            key = f"{e['bank']}:{e['date']}"
+            if e["days"] == 1 and now.hour >= 18 and key not in done:
+                curs = "·".join({"USD": "달러", "JPY": "엔화"}[c] for c in e["currencies"])
+                msgs.append(f"📅 내일({e['date']}) {e['name']} 발표 예정 {('— ' + e['note']) if e['note'] else ''}\n"
+                            f"발표 전후로 {curs} 환율이 크게 움직일 수 있어요.\n"
+                            "→ 오늘·내일은 한 번에 몰아서 사지 말고 나눠서 환전하세요.")
+                done.append(key)
+        del done[:-30]
         t = plan["techs"].get("JPY")
         rate = next((g["rate"] for g in plan["goals"] if g["currency"] == "JPY"), None)
         if t and rate:
@@ -355,6 +367,9 @@ def telegram_loop() -> None:
                 elif cmd in ("/alert", "/alerts"):
                     reply = _mutate_state(lambda st: _alert_cmd(st, text))
                     telegram.send(reply)
+                elif cmd == "/news":
+                    plan = refresh_plan()
+                    telegram.send(planner.news_text(plan) if plan else "예산 설정이 없거나 아직 환율을 못 받았습니다.")
                 elif cmd == "/report":
                     telegram.send(_report_cmd(text))
                 elif cmd == "/leftover":

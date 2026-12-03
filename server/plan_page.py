@@ -5,7 +5,7 @@ import datetime as dt
 import json
 from html import escape
 
-from fxbuyer import extras
+from fxbuyer import extras, freeview, market
 from fxbuyer.rates import fmt
 
 KST = dt.timezone(dt.timedelta(hours=9))
@@ -119,6 +119,22 @@ main { position:relative; }
 .login input { font-size:17px; padding:12px 14px; text-align:center; }
 .login button { padding:13px; font-size:16px; }
 .err { color:var(--up); font-size:13px; margin-top:10px; }
+.tiles { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; margin:10px 0 4px; }
+.tile { background:var(--bg); border-radius:12px; padding:10px 12px; }
+.tile b { display:block; font-size:18px; font-variant-numeric:tabular-nums; }
+.tile .small { display:block; }
+.verdict { display:grid; gap:10px; margin:6px 0 4px; }
+.verdict > div { background:var(--accent-soft); border-radius:12px; padding:10px 12px; font-size:14px; }
+.events { list-style:none; padding:0; margin:6px 0 0; }
+.events li { display:flex; gap:10px; align-items:center; padding:6px 0; border-bottom:1px dashed var(--line); font-size:14px; }
+.dday { flex:none; min-width:44px; text-align:center; font-size:12px; font-weight:800; color:#fff; background:var(--accent);
+        border-radius:999px; padding:2px 8px; }
+.dday.hot { background:var(--up); }
+.heads { display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:14px; margin-top:6px; }
+.heads ul { list-style:none; padding:0; margin:6px 0 0; }
+.heads li { padding:5px 0; border-bottom:1px dashed var(--line); font-size:13px; line-height:1.45; }
+.heads a { color:var(--text); text-decoration:none; } .heads a:hover { color:var(--accent); }
+.sub-h { font-weight:800; font-size:14px; margin:16px 0 2px; }
 .note { font-size:12px; color:var(--muted); margin-top:8px; }
 """
 
@@ -165,7 +181,7 @@ def _goal_card(g: dict) -> str:
     </section>"""
 
 
-JUMP = [("plan", "📋 계획"), ("calc", "🧮 계산기"), ("alerts", "🎯 목표 알림"), ("move", "⚡ 오늘 변동"),
+JUMP = [("plan", "📋 계획"), ("world", "🌏 정세"), ("calc", "🧮 계산기"), ("alerts", "🎯 목표 알림"), ("move", "⚡ 오늘 변동"),
         ("report", "📊 월간 리포트"), ("leftover", "🧳 남은 엔화"), ("record", "📝 기록")]
 CUR_KO = {"USD": "달러", "JPY": "엔"}
 
@@ -268,6 +284,55 @@ def _leftover_card(x: dict) -> str:
         <button>판단 받기</button></form>{adv}{clear}</section>"""
 
 
+def _world_card(plan: dict, upd: str) -> str:
+    """🌏 국제 정세: 종합 판단 · 시장 지표 · 금리 일정 · 헤드라인."""
+    claude = plan.get("news_mode") == "claude"
+    mode = "Claude 뉴스 분석" if claude else "무료 분석 (시장 지표 + 뉴스 키워드 + 금리 일정)"
+    verdict = ""
+    for c, o in plan["outlooks"].items():
+        drivers = " · ".join(escape(d) for d in o.get("drivers", []))
+        verdict += (f'<div><b>{c}</b> 점수 {o["score"]:+.2f} · 확신 {o["confidence"]:.0%}<br>{escape(o["summary"])}'
+                    + (f'<div class="small">{drivers}</div>' if drivers else "") + "</div>")
+    w = plan.get("world") or {}
+    tiles = ""
+    for it in (w.get("market") or {}).values():
+        cls = "up" if it["chg5"] > 0 else "down"
+        tiles += (f'<div class="tile"><span class="small">{escape(it["name"])}</span><b>{it["last"]:,.2f}</b>'
+                  f'<span class="{cls}" style="font-weight:700">5일 {escape(market.fmt_change(it))}</span>'
+                  f'<span class="small">{escape(it["desc"])}</span></div>')
+    tiles = f'<div class="tiles">{tiles}</div>' if tiles else '<div class="small">시장 지표를 받는 중입니다.</div>'
+    evs = w.get("events") or []
+    if evs:
+        ev = "".join(f'<li><span class="dday{" hot" if e["days"] <= 1 else ""}">{freeview.dday(e["days"])}</span>'
+                     f'<span>{escape(e["date"])} <b>{escape(e["name"])}</b>'
+                     f'{" · " + escape(e["note"]) if e["note"] else ""}</span></li>' for e in evs)
+        ev = f'<ul class="events">{ev}</ul><div class="note">발표 전날 18시에 텔레그램으로 알려드려요. 발표 전후엔 나눠서 환전하세요.</div>'
+    elif w.get("calendar_count"):
+        ev = '<div class="small">2주 안에 예정된 금리 결정이 없어요.</div>'
+    else:
+        ev = ('<div class="small">금리 결정 일정이 아직 입력되지 않았어요 '
+              '(서버의 /var/lib/fx-live/cb_calendar.yaml).</div>')
+    heads = ""
+    for c in ("USD", "JPY"):
+        h = (w.get("headlines") or {}).get(c) or {}
+        lis = ""
+        for i in h.get("items", [])[:5]:
+            t = escape(i["title"])
+            lis += (f'<li><a href="{escape(i["link"])}" target="_blank" rel="noopener noreferrer">{t}</a></li>'
+                    if i.get("link") else f"<li>{t}</li>")
+        heads += (f'<div><b>{"💵 달러" if c == "USD" else "💴 엔화"}</b> '
+                  f'<span class="small">키워드 강세 {h.get("up", 0)} · 약세 {h.get("down", 0)}</span>'
+                  f'<ul>{lis or "<li class=small>헤드라인 없음</li>"}</ul></div>')
+    return (f'<section class="card" id="world" style="margin-top:16px;scroll-margin-top:12px">'
+            f'<p class="card-title">🌏 국제 정세</p>'
+            f'<p class="card-sub">{escape(mode)} · 점수 +는 외화가 오를 전망(빨리 사는 게 유리) · '
+            f'최종 점수에 {plan["news_weight"]:.0%} 반영 · 계산 {upd}</p>'
+            f'<div class="verdict">{verdict}</div>'
+            f'<p class="sub-h">📈 시장 지표</p>{tiles}'
+            f'<p class="sub-h">📅 금리 결정 일정 (2주)</p>{ev}'
+            f'<p class="sub-h">📰 오늘의 환율 뉴스</p><div class="heads">{heads}</div></section>')
+
+
 def _tools(x: dict | None) -> str:
     if not x:
         return ""
@@ -275,7 +340,7 @@ def _tools(x: dict | None) -> str:
             + _calc_card(x) + _alerts_card(x) + _move_card(x) + _leftover_card(x) + _report_card(x) + "</div>")
 
 
-TABS = [("plan", "📋", "계획"), ("calc", "🧮", "계산기"), ("alerts", "🎯", "알림"), ("report", "📊", "리포트"), ("record", "📝", "기록")]
+TABS = [("plan", "📋", "계획"), ("world", "🌏", "정세"), ("calc", "🧮", "계산기"), ("alerts", "🎯", "알림"), ("report", "📊", "리포트")]
 
 APP_JS = """<script>
 (function(){
@@ -380,15 +445,7 @@ def render(plan: dict | None, cfg, error: str | None, msg: str, ext: dict | None
     upd = dt.datetime.fromtimestamp(plan["updated"], KST).strftime("%m/%d %H:%M")
     goals = '<div class="goals" id="plan">' + "".join(_goal_card(g) for g in plan["goals"]) + "</div>"
 
-    news = ""
-    for c, o in plan["outlooks"].items():
-        drivers = "".join(f"<li>{escape(d)}</li>" for d in o.get("drivers", []))
-        news += (f'<p><b>{c}</b> 뉴스 점수 {o["score"]:+.2f} · 확신 {o["confidence"]:.0%}<br>'
-                 f'<span class="small">{escape(o["summary"])}</span></p>'
-                 + (f'<ul class="news small">{drivers}</ul>' if drivers else ""))
-    news_card = (f'<section class="card" style="margin-top:16px"><p class="card-title">뉴스 판단</p>'
-                 f'<p class="card-sub">점수 +는 외화가 오를 전망(빨리 사는 게 유리) · 최종 점수에 '
-                 f'{plan["news_weight"]:.0%} 반영 · 계산 {upd}</p>{news}</section>')
+    news_card = _world_card(plan, upd)
 
     opts = "".join(f'<option value="{escape(g.name)}">{escape(g.name)} ({g.currency})</option>' for g in (cfg.goals if cfg else []))
     first = plan["goals"][0] if plan["goals"] else None

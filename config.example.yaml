@@ -1,8 +1,9 @@
 # 서버의 /var/lib/fx-live/config.yaml 로 복사돼 사용됩니다 (setup.sh가 자동 복사).
 # 수정:  sudo nano /var/lib/fx-live/config.yaml  →  sudo systemctl restart fx-live
 
-model: claude-opus-5-5      # 뉴스 분석 모델 (ANTHROPIC_API_KEY가 있을 때만 사용)
-news_weight: 0.35           # 최종 점수 중 뉴스 비중 (나머지 0.65는 과거 환율 위치)
+news_mode: free             # free = 무료(시장 지표 + 뉴스 키워드 + 금리 일정) · claude = Claude 뉴스 분석(유료, 키 필요)
+model: claude-opus-5-5      # 뉴스 분석 모델 (news_mode: claude 이고 ANTHROPIC_API_KEY가 있을 때만)
+news_weight: 0.35           # 최종 점수 중 정세(뉴스·지표) 비중 (나머지 0.65는 과거 환율 위치)
 lookback_days: 120          # "지금 환율이 싼가"를 판단할 기간(거래일)
 
 goals:

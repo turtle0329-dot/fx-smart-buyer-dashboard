@@ -11,13 +11,14 @@ import json
 import os
 import time
 
-from . import ledger, news, strategy
+from . import freeview, ledger, market, news, strategy
 from .analyst import Outlook
 from .config import Config, Goal
 from .rates import fmt
 
 KST = dt.timezone(dt.timedelta(hours=9))
 NEWS_CACHE_HOURS = 6
+WORLD_CACHE_MIN = 60   # 무료 정세(헤드라인·지표) 갱신 간격
 
 HELP = """사용법
 /plan — 이번 주 환전 계획
@@ -26,11 +27,12 @@ HELP = """사용법
    예) /bought JPY 30000 921.5   (엔화 환율은 100엔 기준도 OK)
 /alert JPY 900 — 100엔이 900원 이하가 되면 알림 (/alert 목록, /alert del 1 삭제)
 /report — 이번 달 환전 리포트 (/report 2026-11 지난달)
+/news — 국제 정세: 시장 지표·금리 일정·환율 뉴스
 /leftover 30000 — 여행 후 남은 엔화: 보관할지 되팔지 (/leftover 0 다 씀)
 3500엔 · $25 · 5만원 — 그냥 보내면 환율 계산
 /help — 도움말
 알림의 [✅ 환전했어요] 버튼을 누르면 추천 금액이 그대로 기록됩니다.
-자동 알림: 오늘 최저가, 평일 09:30 요약, 금 14:00 남은 금액, 급변(전일 대비 1%↑), 매달 1일 리포트"""
+자동 알림: 오늘 최저가, 평일 09:30 요약, 금 14:00 남은 금액, 급변(전일 대비 1%↑), 금리 결정 전날, 매달 1일 리포트"""
 
 
 def today_kst() -> dt.date:
@@ -84,30 +86,60 @@ def ai_enabled() -> bool:
     return bool(os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN"))
 
 
-def get_outlooks(cfg: Config, state: dict, currencies: list[str], rate_lines: dict[str, str]) -> dict[str, Outlook]:
-    neutral = {c: Outlook(c, 0.0, 0.0, "뉴스 분석 꺼짐 (ANTHROPIC_API_KEY 없음)", []) for c in currencies}
-    if not ai_enabled():
-        return neutral
+def use_claude(cfg: Config) -> bool:
+    return cfg.news_mode == "claude" and ai_enabled()
+
+
+def get_world_raw(state: dict, currencies: list[str], force: bool = False) -> tuple[dict, dict]:
+    """헤드라인(링크 포함)과 시장 지표. 1시간 캐시 (state['world_cache'])."""
+    cache = state.get("world_cache", {})
+    if not force and time.time() - cache.get("ts", 0) < WORLD_CACHE_MIN * 60 and cache.get("items"):
+        return cache["items"], cache.get("market", {})
+    items = {g: news.fetch_items(g) for g in ["COMMON", *currencies]}
+    m = market.snapshot()
+    if any(items.values()) or m:
+        state["world_cache"] = {"ts": time.time(), "items": items, "market": m}
+    return items, m
+
+
+def _claude_outlooks(cfg: Config, state: dict, currencies: list[str], rate_lines: dict[str, str],
+                     heads: dict[str, list[str]]) -> dict[str, Outlook]:
     cache = state.get("news_cache", {})
     if time.time() - cache.get("ts", 0) < NEWS_CACHE_HOURS * 3600 and set(currencies) <= set(cache.get("outlooks", {})):
         return {c: Outlook(**cache["outlooks"][c]) for c in currencies}
-    heads = {g: news.fetch_headlines(g) for g in ["COMMON", *currencies]}
-    if not any(heads.values()):
-        return {c: Outlook(c, 0.0, 0.0, "뉴스 헤드라인을 가져오지 못함", []) for c in currencies}
     h = hashlib.sha256(json.dumps(heads, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
     if cache.get("hash") == h and set(currencies) <= set(cache.get("outlooks", {})):
         cache["ts"] = time.time()
         return {c: Outlook(**cache["outlooks"][c]) for c in currencies}
-    try:
-        from .analyst import analyze
-        out = analyze(cfg.model, heads, rate_lines, currencies)
-    except Exception as e:  # noqa: BLE001 - 분석 실패해도 환율 기반 판단은 계속
-        print(f"[analyst] 실패: {e}", flush=True)
-        return {c: Outlook(c, 0.0, 0.0, "뉴스 분석 실패", []) for c in currencies}
+    from .analyst import analyze
+    out = analyze(cfg.model, heads, rate_lines, currencies)
     for c in currencies:
         out.setdefault(c, Outlook(c, 0.0, 0.0, "분석 결과 없음", []))
     state["news_cache"] = {"hash": h, "ts": time.time(), "outlooks": {c: vars(o) for c, o in out.items()}}
     return out
+
+
+def analyze_world(cfg: Config, state: dict, currencies: list[str], rate_lines: dict[str, str],
+                  today: dt.date) -> tuple[dict[str, Outlook], dict, str]:
+    """(통화별 판단, 페이지용 정세 묶음, 방식 'free'|'claude')."""
+    items, m = get_world_raw(state, currencies)
+    events = freeview.load_calendar()
+    world = freeview.world(items, m, events, today)
+    titles = {g: [i["title"] for i in its] for g, its in items.items()}
+    if use_claude(cfg) and any(titles.values()):
+        try:
+            return _claude_outlooks(cfg, state, currencies, rate_lines, titles), world, "claude"
+        except Exception as e:  # noqa: BLE001 - 실패하면 무료 판단으로
+            print(f"[analyst] 실패, 무료 판단 사용: {e}", flush=True)
+    out = {}
+    for c in currencies:
+        o = freeview.outlook(c, titles.get(c, []) + titles.get("COMMON", []), m, world["events"])
+        out[c] = Outlook(**o)
+    return out, world, "free"
+
+
+def get_outlooks(cfg: Config, state: dict, currencies: list[str], rate_lines: dict[str, str]) -> dict[str, Outlook]:
+    return analyze_world(cfg, state, currencies, rate_lines, today_kst())[0]
 
 
 # ---------- 계획 ----------
@@ -119,8 +151,10 @@ def build(cfg: Config, state: dict, closes: dict[str, list[float]], current: dic
     state.setdefault("start_date", today.isoformat())
     currencies = sorted({g.currency for g in cfg.goals})
     techs = {c: strategy.technical(closes.get(c, []), current[c], cfg.lookback_days) for c in currencies}
+    world, mode = None, "test"
     if outlooks is None:
-        outlooks = get_outlooks(cfg, state, currencies, {c: fmt(c, current[c]) for c in currencies})
+        outlooks, world, mode = analyze_world(cfg, state, currencies,
+                                              {c: fmt(c, current[c]) for c in currencies}, today)
     purchases = ledger.load_purchases()
     start = dt.date.fromisoformat(state["start_date"])
     goals = []
@@ -146,6 +180,7 @@ def build(cfg: Config, state: dict, closes: dict[str, list[float]], current: dic
         })
     return {
         "updated": int(time.time()), "date": today.isoformat(), "news_weight": cfg.news_weight,
+        "news_mode": mode, "world": world,
         "lookback_days": cfg.lookback_days,
         "outlooks": {c: vars(o) for c, o in outlooks.items()},
         "techs": {c: {"percentile": round(t.percentile, 3), "low": t.low, "high": t.high, "mean": t.mean}
@@ -162,7 +197,14 @@ def report_text(plan: dict) -> str:
     for c, o in plan["outlooks"].items():
         t = plan["techs"][c]
         lines += ["", f"■ {c}: 최근 {plan['lookback_days']}일 중 하위 {t['percentile'] * 100:.0f}% 위치",
-                  f"  뉴스 {o['score']:+.2f} (확신 {o['confidence']:.0%}) {o['summary']}"]
+                  f"  정세 {o['score']:+.2f} (확신 {o['confidence']:.0%}) {o['summary']}"]
+    w = plan.get("world")
+    if w and w["events"]:
+        lines += ["", "📅 다가오는 일정"] + [f"  {freeview.dday(e['days'])} {e['name']}" for e in w["events"][:3]]
+    if w:
+        tops = [i["title"] for c in ("USD", "JPY") for i in w["headlines"].get(c, {}).get("items", [])[:2]]
+        if tops:
+            lines += ["", "📰 오늘의 환율 뉴스"] + [f"  · {t[:70]}" for t in tops[:4]]
     lines.append("")
     for g in plan["goals"]:
         lines.append(f"▶ [{g['goal']}] {g['label']}  (점수 {g['score']:+.2f}, 기본의 {g['mult']}배)")
@@ -175,6 +217,30 @@ def report_text(plan: dict) -> str:
         if g["avg_rate"]:
             lines.append(f"   누적 {g['spent_krw']:,.0f}원 → {g['bought_foreign']:,.0f} {g['currency']},"
                          f" 평균 {fmt(g['currency'], g['avg_rate'])}")
+    return "\n".join(lines)
+
+
+def news_text(plan: dict) -> str:
+    """/news: 지표·일정·헤드라인·키워드 집계."""
+    w = plan.get("world")
+    if not w:
+        return "아직 정세 정보를 모으는 중입니다. 잠시 후 다시 보내주세요."
+    lines = ["🌏 국제 정세 (무료 분석)" if plan.get("news_mode") != "claude" else "🌏 국제 정세 (Claude 분석)"]
+    if w["market"]:
+        lines.append("")
+        lines.append("📈 시장 지표 (5일 변화)")
+        for it in w["market"].values():
+            last = f"{it['last']:.2f}"
+            lines.append(f"  {it['name']} {last} ({market.fmt_change(it)}) — {it['desc']}")
+    lines += ["", "📅 2주 안 일정"]
+    lines += ([f"  {freeview.dday(e['days'])} {e['date']} {e['name']}" for e in w["events"]]
+              or (["  예정된 발표 없음"] if w["calendar_count"] else ["  일정 파일이 비어 있음 (cb_calendar.yaml)"]))
+    for c in ("USD", "JPY"):
+        h = w["headlines"].get(c, {})
+        o = plan["outlooks"].get(c, {})
+        lines += ["", f"■ {c}: {o.get('summary', '')}",
+                  f"  키워드 강세 {h.get('up', 0)} · 약세 {h.get('down', 0)}"]
+        lines += [f"  · {i['title'][:80]}" for i in h.get("items", [])[:4]]
     return "\n".join(lines)
 
 

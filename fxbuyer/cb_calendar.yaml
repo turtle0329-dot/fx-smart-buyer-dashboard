@@ -1,0 +1,10 @@
+# 중앙은행 금리 결정 일정 (한국시간 발표일 기준).
+# 서버에서는 /var/lib/fx-live/cb_calendar.yaml 이 있으면 그 파일을 우선 사용합니다.
+# 각 중앙은행이 공식 홈페이지에 발표한 날짜만 넣으세요 (추측 금지).
+#   - 미국 FOMC: federalreserve.gov → Meeting calendars (결정일 다음날 한국시간 새벽 3~4시 발표 → date는 다음날)
+#   - 일본은행: boj.or.jp → Monetary Policy Meetings (회의 둘째 날 정오 무렵 발표)
+#   - 한국은행: bok.or.kr → 금융통화위원회 (기준금리 결정일 오전)
+# 형식:
+#   - {date: 2027-01-28, bank: FOMC, note: "한국시간 새벽 발표"}
+# bank: FOMC(달러) · BOJ(엔화) · BOK(원화 — 달러·엔 모두 영향)
+events: []

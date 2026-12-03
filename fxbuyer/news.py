@@ -28,7 +28,8 @@ def _feed_url(q: str, lang: str) -> str:
             + "&hl=en-US&gl=US&ceid=US:en")
 
 
-def fetch_headlines(group: str, limit: int = 20, max_age_h: int = 48) -> list[str]:
+def fetch_items(group: str, limit: int = 20, max_age_h: int = 48) -> list[dict]:
+    """[{title, link, source, ts}] 최신순 아님(검색 순). 같은 제목(앞 40자)은 하나만."""
     seen, out = set(), []
     now = time.time()
     for q, lang in QUERIES[group]:
@@ -40,12 +41,19 @@ def fetch_headlines(group: str, limit: int = 20, max_age_h: int = 48) -> list[st
         for e in feed.entries:
             title = e.get("title", "").strip()
             pub = e.get("published_parsed")
-            if pub and now - calendar.timegm(pub) > max_age_h * 3600:
+            ts = calendar.timegm(pub) if pub else None
+            if ts and now - ts > max_age_h * 3600:
                 continue
             key = title[:40]
             if title and key not in seen:
                 seen.add(key)
-                out.append(title)
+                link = e.get("link", "")
+                out.append({"title": title, "link": link if link.startswith("https://") else "",
+                            "source": (e.get("source") or {}).get("title", ""), "ts": ts})
             if len(out) >= limit:
                 return out
     return out
+
+
+def fetch_headlines(group: str, limit: int = 20, max_age_h: int = 48) -> list[str]:
+    return [it["title"] for it in fetch_items(group, limit, max_age_h)]

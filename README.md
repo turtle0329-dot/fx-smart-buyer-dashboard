@@ -55,6 +55,12 @@ curl -fsSL https://raw.githubusercontent.com/turtle0329-dot/fx-smart-buyer-dashb
    - 급변 알림: 전일 대비 1%(`notify.move_alert_pct`)씩 움직일 때 Claude 뉴스 요약과 함께
    - 남은 엔화: 여행 후 `/leftover 30000` → 보관/되팔기 판단, 엔화가 비쌀 때(120일 상위 20%) 주 1회 알림
 
+**🌏 국제 정세 (무료, 기본값)**: Claude 키 없이 4가지로 판단 → 반자동 페이지 '정세' 탭, 텔레그램 `/news`, 아침 요약
+- 시장 지표(야후): 달러인덱스·미 10년 국채금리·엔/달러·VIX의 5일 변화
+- 뉴스 키워드(구글 뉴스): 금리 인상/인하, 개입, 환율 최저/최고 등 강세·약세 단어 집계 + 헤드라인 링크
+- 금리 결정 일정: `/var/lib/fx-live/cb_calendar.yaml` (형식은 `fxbuyer/cb_calendar.yaml`) → 2주 안 일정 표시, 전날 18시 알림
+- 유료 Claude 분석을 쓰려면 config.yaml에 `news_mode: claude` + `ANTHROPIC_API_KEY`
+
 **📲 앱처럼 쓰기**: 폰에서 `https://<서버>/plan` 접속 → 비밀번호 로그인(90일 유지)
 - 아이폰: Safari 아래 공유 버튼 → **홈 화면에 추가** / 안드로이드: Chrome에 뜨는 **[설치]** 버튼
 - 홈 화면 아이콘으로 열면 주소창 없이 전체 화면, 아래 탭(계획·계산기·알림·리포트·기록)으로 이동
