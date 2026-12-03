@@ -66,6 +66,7 @@ StateDirectory=fx-live
 WantedBy=multi-user.target
 UNIT
 sudo chown -R nobody:nogroup /var/lib/fx-live
+sudo chmod 700 /var/lib/fx-live   # 원금·기록 파일은 서비스 계정만 읽기
 sudo systemctl daemon-reload
 sudo systemctl enable --now fx-live
 sudo systemctl restart fx-live
@@ -76,6 +77,7 @@ HOST="${IP//./-}.sslip.io"
 sudo tee /etc/caddy/Caddyfile >/dev/null <<CADDY
 $HOST {
     encode gzip
+    header Strict-Transport-Security "max-age=31536000"
     reverse_proxy 127.0.0.1:8787
 }
 CADDY

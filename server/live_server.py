@@ -52,6 +52,8 @@ KST = dt.timezone(dt.timedelta(hours=9))
 _lock = threading.Lock()
 _state = {"fx": b"{}", "rates": b"{}", "ok": False, "last_error": None, "last_poll": 0,
           "daily": {}, "quotes": {}, "plan": None, "plan_error": None}
+_fails: dict[str, list[float]] = {}   # IP별 비밀번호 실패 시각 (무차별 대입 방지)
+MAX_FAILS, LOCK_SEC = 8, 900
 _plan_lock = threading.Lock()   # 계획 계산·기록 저장은 한 번에 하나씩
 _plan_wake = threading.Event()
 
@@ -239,6 +241,9 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Referrer-Policy", "same-origin")
         self._cors()
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
@@ -250,11 +255,23 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Access-Control-Allow-Methods", "GET, OPTIONS")
         self.end_headers()
 
+    def _client_ip(self) -> str:
+        # Caddy 뒤에서는 X-Forwarded-For의 마지막 값이 실제 접속 IP
+        fwd = self.headers.get("X-Forwarded-For", "")
+        return fwd.split(",")[-1].strip() if fwd else self.client_address[0]
+
     def _authed(self) -> bool:
-        """/plan 은 비밀번호(Basic 인증). FX_PASSWORD 미설정이면 꺼짐."""
+        """/plan 은 비밀번호(Basic 인증). FX_PASSWORD 미설정이면 꺼짐. 15분 안에 8번 틀리면 15분 잠금."""
         if not PASSWORD:
             self._send(404, "비밀번호(FX_PASSWORD)가 설정되지 않아 계획 페이지가 꺼져 있습니다.".encode(),
                        "text/plain; charset=utf-8")
+            return False
+        ip, now = self._client_ip(), time.time()
+        with _lock:
+            recent = [t for t in _fails.get(ip, []) if now - t < LOCK_SEC]
+            _fails[ip] = recent
+        if len(recent) >= MAX_FAILS:
+            self._send(429, "비밀번호를 여러 번 틀려 15분간 잠겼습니다.".encode(), "text/plain; charset=utf-8")
             return False
         h = self.headers.get("Authorization", "")
         if h.startswith("Basic "):
@@ -264,6 +281,8 @@ class Handler(BaseHTTPRequestHandler):
                     return True
             except Exception:  # noqa: BLE001
                 pass
+            with _lock:
+                _fails.setdefault(ip, []).append(now)
         self.send_response(401)
         self.send_header("WWW-Authenticate", 'Basic realm="fx-plan", charset="UTF-8"')
         self.send_header("Content-Length", "0")
@@ -276,8 +295,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(404, b'{"error":"not found"}')
         if not self._authed():
             return
-        origin = self.headers.get("Origin")
-        if origin and urllib.parse.urlparse(origin).netloc != self.headers.get("Host"):
+        # 다른 사이트에서 몰래 보내는 기록 요청 차단 (Origin/Referer가 이 서버여야 함)
+        src = self.headers.get("Origin") or self.headers.get("Referer") or ""
+        if urllib.parse.urlparse(src).netloc != self.headers.get("Host"):
             return self._send(403, b'{"error":"origin"}')
         n = int(self.headers.get("Content-Length", "0") or 0)
         form = urllib.parse.parse_qs(self.rfile.read(min(n, 4096)).decode())
