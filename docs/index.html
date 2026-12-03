@@ -54,9 +54,26 @@
   .row2 .card { margin-bottom: 0; }
   .row-gap { height: 16px; }
 
-  .hero { text-align: center; }
+  .hero { display: grid; grid-template-columns: 250px 1fr; gap: 28px; align-items: center; padding: 28px 28px 22px; }
+  .hero-left { text-align: left; }
+  .hero-left h2 { margin: 0; font-size: 34px; font-weight: 800; letter-spacing: -0.5px; line-height: 1.2; }
+  .hero-left .pct-big { font-size: 24px; font-weight: 700; margin-top: 6px; font-variant-numeric: tabular-nums; }
+  .hero-left .pct-big.up { color: var(--up); } .hero-left .pct-big.down { color: var(--down); }
+  .hero-left .pct-big small { font-size: 13px; font-weight: 600; color: var(--muted); margin-left: 4px; }
+  .seg { width: 150px; height: auto; display: block; margin: 14px 0 0; }
+  .seg .s-val { font-size: 19px; font-weight: 800; fill: var(--text); }
+  .seg .s-lbl { font-size: 8.5px; fill: var(--muted); }
+  .seg .s-edge { font-size: 7px; fill: var(--muted); }
+  .seg-cap { font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .legend { display: flex; gap: 16px; justify-content: flex-end; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .legend i { display: inline-block; width: 18px; height: 3px; border-radius: 2px; }
+  .legend .lg-main { background: var(--accent); }
+  .legend .lg-avg { background: var(--accent-2); height: 2px; }
+  .gauge-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; justify-items: center; text-align: center; }
+  .gauge-pair .seg { margin: 0 auto; }
   .cur-name { color: var(--muted); font-size: 13px; }
-  .price { font-size: 40px; font-weight: 800; letter-spacing: -0.5px; font-variant-numeric: tabular-nums; display: inline-block; padding: 0 8px; border-radius: 8px; }
+  .price { font-size: 17px; color: var(--muted); margin-left: -8px; font-weight: 800; letter-spacing: -0.5px; font-variant-numeric: tabular-nums; display: inline-block; padding: 0 8px; border-radius: 8px; }
   .chg { display: inline-block; margin-left: 6px; padding: 3px 10px; border-radius: 999px; font-size: 13px; font-weight: 700; vertical-align: 10px; }
   .chg.up { background: color-mix(in srgb, var(--up) 15%, transparent); color: var(--up); }
   .chg.down { background: var(--accent-soft); color: var(--down); }
@@ -78,7 +95,7 @@
   .g-desc { color: var(--text); font-size: 13px; margin-top: 8px; }
   .g-desc small { display: block; color: var(--muted); font-size: 11px; }
 
-  .chartwrap { position: relative; height: 270px; }
+  .chartwrap { position: relative; height: 300px; }
   .blk-h { font-size: 12px; font-weight: 800; letter-spacing: .5px; color: var(--text); margin: 0; }
   .blk-t { font-size: 14px; margin: 2px 0 0; }
   .blk-s { font-size: 11px; color: var(--muted); margin: 2px 0 14px; }
@@ -105,9 +122,14 @@
 
   @media (max-width: 760px) {
     .row2 { grid-template-columns: 1fr; }
+    .hero { grid-template-columns: 1fr; gap: 14px; padding: 22px 18px; }
+    .hero-left { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0 12px; }
+    .hero-left .seg { grid-column: 2; grid-row: 1 / span 4; width: 120px; margin: 0; }
+    .legend { justify-content: flex-start; }
   }
   @media (max-width: 480px) {
-    .price { font-size: 32px; }
+    .hero-left h2 { font-size: 28px; }
+    .hero-left .pct-big { font-size: 20px; }
     .gauges { gap: 4px; }
     .gauge .g-val { font-size: 22px; }
     .g-desc { font-size: 12px; }
@@ -131,14 +153,16 @@
     <button class="switch" id="themeBtn" type="button" role="switch" aria-checked="false"><span class="track"></span><span class="lbl">다크 모드</span></button>
   </div>
 
-  <section class="card hero" id="summary"><div class="empty">불러오는 중…</div></section>
+  <section class="card hero">
+    <div class="hero-left" id="summary"><div class="empty">불러오는 중…</div></div>
+    <div class="hero-right">
+      <div class="legend"><span><i class="lg-main"></i>매매기준율</span><span><i class="lg-avg"></i>시간별 평균</span><span class="lg-note">한국시간</span></div>
+      <div class="chartwrap"><canvas id="chart"></canvas></div>
+    </div>
+  </section>
 
   <div class="row2">
-    <section class="card">
-      <p class="card-title">오늘 흐름</p>
-      <p class="card-sub">한국시간 · 매매기준율</p>
-      <div class="chartwrap"><canvas id="chart"></canvas></div>
-    </section>
+    <section class="card" id="gauges2"></section>
     <section class="card" id="glance"></section>
   </div>
   <div class="row-gap"></div>
@@ -241,6 +265,7 @@ function render() {
   if (!c || !c.points || !c.points.length) {
     document.getElementById("summary").innerHTML = '<div class="empty">아직 오늘 데이터가 없습니다.</div>';
     document.getElementById("glance").innerHTML = "";
+    document.getElementById("gauges2").innerHTML = "";
     document.getElementById("history").innerHTML = "";
     document.getElementById("alerts").innerHTML = "";
     return;
@@ -252,54 +277,53 @@ function render() {
   renderHistory(current, c);
 }
 
-// 링 게이지 (눈금 + 진행 호 + 끝점)
-function gauge(frac, title, valText, unitText) {
+// 칸으로 나뉜 도넛 게이지 (값/100)
+function segDonut(frac, label, valText) {
   const f = Math.max(0, Math.min(1, frac));
-  const R = 46, C = 2 * Math.PI * R;
-  let ticks = "";
-  for (let i = 0; i < 12; i++) {
-    const a = (i / 12) * 2 * Math.PI - Math.PI / 2;
-    const x1 = 60 + Math.cos(a) * 55, y1 = 60 + Math.sin(a) * 55;
-    const x2 = 60 + Math.cos(a) * 59, y2 = 60 + Math.sin(a) * 59;
-    ticks += `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="var(--accent-2)" stroke-width="1.5" stroke-linecap="round"/>`;
+  const N = 24, on = Math.round(f * N), cx = 60, cy = 60, r1 = 36, r2 = 50, gap = 0.035;
+  let segs = "";
+  for (let i = 0; i < N; i++) {
+    const a0 = (i / N) * 2 * Math.PI - Math.PI / 2 + gap, a1 = ((i + 1) / N) * 2 * Math.PI - Math.PI / 2 - gap;
+    const P = (r, a) => `${(cx + Math.cos(a) * r).toFixed(2)},${(cy + Math.sin(a) * r).toFixed(2)}`;
+    segs += `<path d="M${P(r2, a0)} A${r2},${r2} 0 0 1 ${P(r2, a1)} L${P(r1, a1)} A${r1},${r1} 0 0 0 ${P(r1, a0)} Z"
+      fill="${i < on ? "var(--accent)" : "var(--line)"}"/>`;
   }
-  const end = f * 2 * Math.PI - Math.PI / 2;
-  const ex = 60 + Math.cos(end) * R, ey = 60 + Math.sin(end) * R;
-  return `<svg viewBox="0 0 120 120" role="img" aria-label="${title} ${valText}${unitText}">
-    ${ticks}
-    <circle cx="60" cy="60" r="${R}" fill="none" stroke="var(--accent-soft)" stroke-width="3"/>
-    <circle cx="60" cy="60" r="${R}" fill="none" stroke="var(--accent)" stroke-width="3" stroke-linecap="round"
-            stroke-dasharray="${(C * f).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 60 60)"/>
-    <circle cx="${ex.toFixed(1)}" cy="${ey.toFixed(1)}" r="4" fill="var(--accent)"/>
-    <text x="60" y="50" text-anchor="middle" class="g-title">${title}</text>
-    <text x="60" y="76" text-anchor="middle"><tspan class="g-val">${valText}</tspan><tspan class="g-unit" dx="2">${unitText}</tspan></text>
+  return `<svg class="seg" viewBox="0 0 120 124" role="img" aria-label="${label} ${valText}">
+    <text x="56" y="7" text-anchor="end" class="s-edge">100</text><text x="64" y="7" class="s-edge">0</text>
+    <g transform="translate(0,4)">${segs}
+    <text x="60" y="64" text-anchor="middle" class="s-val">${valText}</text>
+    <text x="60" y="77" text-anchor="middle" class="s-lbl">${label}</text></g>
   </svg>`;
 }
 
 function renderSummary(cur, c) {
-  let chg = "", d = 0;
+  let d = 0, chg = "";
   if (c.prev_close) {
     d = (c.last / c.prev_close - 1) * 100;
     const diff = (c.last - c.prev_close) * unit(cur);
-    chg = `<span class="chg ${d >= 0 ? "up" : "down"}">${d >= 0 ? "▲" : "▼"} ${Math.abs(diff).toFixed(2)} (${d >= 0 ? "+" : ""}${d.toFixed(2)}%)</span>`;
+    chg = `<div class="pct-big ${d >= 0 ? "up" : "down"}">${d >= 0 ? "+" : ""}${d.toFixed(2)}%<small>${d >= 0 ? "▲" : "▼"} ${Math.abs(diff).toFixed(2)}원</small></div>`;
   }
   const span = c.high - c.low;
   const pos = span > 0 ? (c.last - c.low) / span : 0;
-  const pct120 = c.range120 ? c.range120.percentile : null;
-  const g1 = `<div class="gauge">${gauge(pos, "오늘 범위 위치", Math.round(pos * 100), "%")}
-      <span class="tag">오늘 위치</span>
-      <div class="g-desc">0%가 오늘 최저가<small>${won(cur, c.low)} ~ ${won(cur, c.high)}</small></div></div>`;
-  const g2 = pct120 == null ? "" : `<div class="gauge">${gauge(pct120, "최근 120일", Math.round(pct120 * 100), "%")}
+  const title = cur === "JPY" ? "엔화 환율" : "달러 환율";
+  document.getElementById("summary").innerHTML = `
+    <h2>${title}</h2>
+    ${chg}
+    <div><span class="price" id="priceNow">${won(cur, c.last)}</span>${cur === "JPY" ? '<span class="seg-cap"> (100엔)</span>' : ""}</div>
+    ${pos <= 0.1 && span > 0 ? '<div><span class="near">지금 오늘 최저가 근처</span></div>' : ""}
+    ${segDonut(pos, "오늘 범위 위치", `${Math.round(pos * 100)}/100`)}`;
+
+  const p120 = c.range120 ? c.range120.percentile : null;
+  const g120 = p120 == null ? "" : `<div>${segDonut(p120, "최근 120일 위치", `${Math.round(p120 * 100)}/100`)}
       <span class="tag">120일 위치</span>
       <div class="g-desc">낮을수록 싼 편<small>${won(cur, c.range120.low)} ~ ${won(cur, c.range120.high)}</small></div></div>`;
-  const g3 = !c.prev_close ? "" : `<div class="gauge">${gauge(Math.min(Math.abs(d), 1), "전일 대비", (d >= 0 ? "+" : "") + d.toFixed(2), "%")}
+  const gPrev = !c.prev_close ? "" : `<div>${segDonut(Math.min(Math.abs(d), 1), "전일 대비 (%)", (d >= 0 ? "+" : "") + d.toFixed(2))}
       <span class="tag ${d >= 0 ? "gray" : ""}">전일 대비</span>
       <div class="g-desc">${d >= 0 ? "어제보다 비쌈" : "어제보다 쌈"}<small>전일 ${won(cur, c.prev_close)}</small></div></div>`;
-  document.getElementById("summary").innerHTML = `
-    <div class="cur-name">${NAMES[cur] || cur}</div>
-    <div><span class="price" id="priceNow">${won(cur, c.last)}</span>${chg}</div>
-    ${pos <= 0.1 && span > 0 ? '<span class="near">지금 오늘 최저가 근처</span>' : ""}
-    <div class="gauges">${g1}${g2}${g3}</div>`;
+  document.getElementById("gauges2").innerHTML = `
+    <p class="card-title">위치 게이지</p>
+    <p class="card-sub">칸이 적을수록 싼 편 · 오늘 범위 ${won(cur, c.low)} ~ ${won(cur, c.high)}</p>
+    <div class="gauge-pair">${g120}${gPrev}</div>`;
 }
 
 function squares(frac, gray) {
@@ -368,18 +392,22 @@ function renderChart(cur, c) {
        { index: lo, text: "최저 " + pts[lo].y.toFixed(2), color: accent, below: true }]
     : [{ index: pts.length - 1, text: pts[pts.length - 1].y.toFixed(2), color: accent }];
   const yPad = Math.max((pts[hi].y - pts[lo].y) * 0.35, pts[hi].y * 0.0006);
+  // 매 시각 첫 점에 빈 원 표시, 시간별 평균선
+  const hourKey = (t) => Math.floor((t + 9 * 3600) / 3600);
+  const marker = pts.map((p, i) => i === 0 || hourKey(p.x) !== hourKey(pts[i - 1].x) || i === pts.length - 1);
+  const buckets = new Map();
+  for (const p of pts) { const k = hourKey(p.x); const b = buckets.get(k) || { s: 0, n: 0, t: 0 }; b.s += p.y; b.n++; b.t += p.x; buckets.set(k, b); }
+  const avg = [...buckets.values()].map((b) => ({ x: b.t / b.n, y: b.s / b.n }));
+  const card = css("--card"), accent2 = css("--accent-2");
   const cfg = {
     type: "line",
     data: { datasets: [{
-      label: "환율", data: pts, borderColor: accent, borderWidth: 2.5, tension: 0.4, cubicInterpolationMode: "monotone",
-      pointRadius: pts.length < 30 ? 3 : 0, pointBackgroundColor: accent, fill: true,
-      backgroundColor: (ctx) => {
-        const a = ctx.chart.chartArea;
-        if (!a) return "transparent";
-        const g = ctx.chart.ctx.createLinearGradient(0, a.top, 0, a.bottom);
-        g.addColorStop(0, accent + "55"); g.addColorStop(1, accent + "00");
-        return g;
-      },
+      label: "매매기준율", data: pts, borderColor: accent, borderWidth: 3, tension: 0, fill: false, order: 1,
+      pointRadius: marker.map((m) => (m ? 5 : 0)), pointHoverRadius: 6,
+      pointBackgroundColor: card, pointBorderColor: accent, pointBorderWidth: 2,
+    }, {
+      label: "시간별 평균", data: avg, borderColor: accent2, borderWidth: 1.5, tension: 0, fill: false, order: 2,
+      pointRadius: 3, pointBackgroundColor: accent2, pointBorderWidth: 0,
     }] },
     options: {
       responsive: true, maintainAspectRatio: false, animation: false, parsing: false,
@@ -387,15 +415,22 @@ function renderChart(cur, c) {
       interaction: { mode: "nearest", intersect: false },
       scales: {
         x: { type: "linear", min: Math.floor(Math.min(dayStart + 8 * 3600, pts[0].x) / 10800) * 10800, max: dayStart + 86400,
-             grid: { display: false }, border: { color: grid },
+             grid: { display: false }, border: { color: muted + "88" },
              ticks: { color: muted, stepSize: 10800, callback: (v) => (v === dayStart + 86400 ? "24시" : Number(hm(v).slice(0, 2)) + "시") } },
         y: { min: pts[lo].y - yPad, max: pts[hi].y + yPad, grid: { color: grid }, border: { display: false },
-             ticks: { color: muted, maxTicksLimit: 5, callback: (v) => v.toFixed(cur === "JPY" ? 1 : 0) } },
+             ticks: { color: muted, maxTicksLimit: 6, callback: (v, i, arr) => {
+               // 축 양 끝의 어중간한 값은 숨겨 숫자가 겹치지 않게
+               if ((i === 0 || i === arr.length - 1) && arr.length > 2) {
+                 const st = arr[2].value - arr[1].value;
+                 if (Math.abs(v / st - Math.round(v / st)) > 1e-6) return "";
+               }
+               return v.toFixed(cur === "JPY" ? 1 : 0);
+             } } },
       },
       plugins: {
         legend: { display: false },
         bubbleLabels: { marks },
-        tooltip: { callbacks: { title: (it) => hm(it[0].parsed.x) + " 고시", label: (it) => ` ${it.parsed.y.toFixed(2)}원` } },
+        tooltip: { callbacks: { title: (it) => hm(it[0].parsed.x) + " 고시", label: (it) => ` ${it.dataset.label} ${it.parsed.y.toFixed(2)}원` } },
       },
     },
     plugins: [bubbleLabels],
