@@ -1,102 +1,167 @@
 <!doctype html>
-<html lang="ko" data-theme="dark">
-<script>try{var t=localStorage.getItem("fx-theme");if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+<html lang="ko" data-theme="light">
+<script>try{var t=localStorage.getItem("fx-theme2");if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>오늘의 환율</title>
 <style>
   :root {
-    --bg: #f6f7f9; --card: #ffffff; --text: #16181d; --muted: #6b7280; --line: #e5e7eb;
-    --accent: #2563eb; --down: #2563eb; --up: #dc2626; --low: #059669; --chip: #eef2ff;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) {
-      --bg: #0f1115; --card: #181b21; --text: #e8eaed; --muted: #9aa0a6; --line: #2a2e36;
-      --accent: #60a5fa; --down: #60a5fa; --up: #f87171; --low: #34d399; --chip: #1e2533;
-    }
+    --bg: #f2f6f9; --card: #ffffff; --text: #2a3542; --muted: #8995a2; --line: #e5ecf2;
+    --accent: #47b0e6; --accent-2: #8fd0f2; --accent-soft: #e3f3fc; --band: #bfe5f8;
+    --gray: #b8c1ca; --gray-2: #6e7a86; --up: #ec7a7f; --down: #2f97d6;
+    --shadow: 0 2px 10px rgba(40, 90, 130, 0.06);
   }
   :root[data-theme="dark"] {
-    --bg: #0f1115; --card: #181b21; --text: #e8eaed; --muted: #9aa0a6; --line: #2a2e36;
-    --accent: #60a5fa; --down: #60a5fa; --up: #f87171; --low: #34d399; --chip: #1e2533;
+    --bg: #0e1620; --card: #16212c; --text: #e5edf4; --muted: #8b9aa8; --line: #253444;
+    --accent: #5bc2f2; --accent-2: #3b8fbf; --accent-soft: #15324a; --band: #1f4f6e;
+    --gray: #4a5866; --gray-2: #9aa8b5; --up: #f08c90; --down: #5bc2f2;
+    --shadow: none;
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--text);
-         font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; }
-  main { max-width: 960px; margin: 0 auto; padding: 20px 16px 48px; }
-  header { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; }
-  h1 { font-size: 22px; margin: 0; }
-  .meta { color: var(--muted); font-size: 13px; }
-  .actions { display: flex; gap: 8px; flex-wrap: wrap; }
-  button { font: inherit; border: 1px solid var(--line); background: var(--card); color: var(--text);
-           border-radius: 8px; padding: 6px 12px; cursor: pointer; }
-  button.on { border-color: var(--low); color: var(--low); }
-  .tabs { display: flex; gap: 8px; margin: 16px 0 12px; }
-  .tabs button[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px; margin-bottom: 14px; }
-  .price { font-size: 34px; font-weight: 700; letter-spacing: -0.5px; font-variant-numeric: tabular-nums; }
-  .chg { font-size: 15px; font-weight: 600; margin-left: 8px; }
+         font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; }
+  .band { height: 10px; background: linear-gradient(90deg, var(--accent), var(--accent-2)); }
+  main { max-width: 1040px; margin: 0 auto; padding: 22px 16px 48px; }
+
+  header { text-align: center; padding: 8px 0 4px; }
+  h1 { margin: 0; font-size: 26px; font-weight: 800; letter-spacing: 1px; }
+  .sub { color: var(--muted); font-size: 12px; margin-top: 4px; }
+  .status { margin-top: 10px; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted);
+            background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--gray); }
+  .dot.on { background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+
+  .controls { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 22px; margin: 18px 0 20px; }
+  .pills { display: inline-flex; gap: 6px; background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 4px; }
+  .pills button { border: 0; background: transparent; color: var(--muted); font: inherit; font-weight: 700;
+                  padding: 6px 18px; border-radius: 999px; cursor: pointer; }
+  .pills button[aria-selected="true"] { background: var(--accent); color: #fff; }
+  .switch { display: inline-flex; align-items: center; gap: 8px; border: 0; background: none; color: var(--text);
+            font: inherit; font-size: 14px; cursor: pointer; padding: 6px 0; }
+  .switch .track { width: 34px; height: 18px; border-radius: 999px; background: var(--gray); position: relative; transition: background .2s; }
+  .switch .track::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%;
+                          background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.2); transition: left .2s; }
+  .switch[aria-checked="true"] .track { background: var(--accent); }
+  .switch[aria-checked="true"] .track::after { left: 18px; }
+  .switch:disabled { opacity: .5; cursor: default; }
+
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 22px;
+          margin-bottom: 16px; box-shadow: var(--shadow); }
+  .card-title { text-align: center; font-weight: 800; letter-spacing: .5px; margin: 0 0 2px; font-size: 16px; }
+  .card-sub { text-align: center; color: var(--muted); font-size: 12px; margin: 0 0 18px; }
+  .row2 { display: grid; grid-template-columns: 1.5fr 1fr; gap: 16px; }
+  .row2 .card { margin-bottom: 0; }
+  .row-gap { height: 16px; }
+
+  .hero { text-align: center; }
+  .cur-name { color: var(--muted); font-size: 13px; }
+  .price { font-size: 40px; font-weight: 800; letter-spacing: -0.5px; font-variant-numeric: tabular-nums; display: inline-block; padding: 0 8px; border-radius: 8px; }
+  .chg { display: inline-block; margin-left: 6px; padding: 3px 10px; border-radius: 999px; font-size: 13px; font-weight: 700; vertical-align: 10px; }
+  .chg.up { background: color-mix(in srgb, var(--up) 15%, transparent); color: var(--up); }
+  .chg.down { background: var(--accent-soft); color: var(--down); }
+  .near { display: inline-block; margin-top: 8px; padding: 3px 12px; border-radius: 999px; background: var(--accent); color: #fff; font-size: 12px; font-weight: 700; }
+  @keyframes flashUp { from { background: color-mix(in srgb, var(--up) 30%, transparent); } to { background: transparent; } }
+  @keyframes flashDown { from { background: color-mix(in srgb, var(--down) 30%, transparent); } to { background: transparent; } }
+  .price.flash-up { animation: flashUp 1.2s ease-out; }
+  .price.flash-down { animation: flashDown 1.2s ease-out; }
+
+  .gauges { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 22px; }
+  .gauge { text-align: center; }
+  .gauge svg { width: 150px; max-width: 100%; height: auto; display: block; margin: 0 auto; }
+  .gauge .g-title { font-size: 9px; fill: var(--muted); }
+  .gauge .g-val { font-size: 26px; font-weight: 800; fill: var(--text); }
+  .gauge .g-unit { font-size: 11px; fill: var(--muted); }
+  .tag { display: inline-block; margin-top: 10px; padding: 3px 16px; border-radius: 999px; background: var(--accent); color: #fff;
+         font-size: 12px; font-weight: 700; letter-spacing: .3px; }
+  .tag.gray { background: var(--gray-2); }
+  .g-desc { color: var(--text); font-size: 13px; margin-top: 8px; }
+  .g-desc small { display: block; color: var(--muted); font-size: 11px; }
+
+  .chartwrap { position: relative; height: 270px; }
+  .blk-h { font-size: 12px; font-weight: 800; letter-spacing: .5px; color: var(--text); margin: 0; }
+  .blk-t { font-size: 14px; margin: 2px 0 0; }
+  .blk-s { font-size: 11px; color: var(--muted); margin: 2px 0 14px; }
+  .sq-row { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
+  .sq-row .ic { width: 18px; text-align: center; font-weight: 800; color: var(--gray-2); font-size: 13px; }
+  .sq { display: flex; gap: 4px; flex: 1; }
+  .sq i { flex: 1; max-width: 18px; aspect-ratio: 1; border-radius: 3px; border: 1.5px solid var(--line); background: transparent; }
+  .sq i.on { background: var(--accent); border-color: var(--accent); }
+  .sq.gray i.on { background: var(--gray-2); border-color: var(--gray-2); }
+  .sq-row b { width: 42px; text-align: right; font-size: 13px; font-variant-numeric: tabular-nums; }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 16px; border-top: 1px dashed var(--line); padding-top: 14px; text-align: center; }
+  .stats .k { color: var(--muted); font-size: 11px; }
+  .stats .v { font-weight: 800; font-size: 14px; font-variant-numeric: tabular-nums; }
+  .stats .t { color: var(--muted); font-size: 11px; }
   .up { color: var(--up); } .down { color: var(--down); }
-  .badge { display: inline-block; margin-top: 6px; padding: 3px 10px; border-radius: 999px;
-           background: var(--chip); color: var(--low); font-weight: 600; font-size: 13px; }
-  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 14px; }
-  .grid > div { border-top: 1px solid var(--line); padding-top: 8px; }
-  .grid .k { color: var(--muted); font-size: 12px; }
-  .grid .v { font-weight: 600; font-variant-numeric: tabular-nums; }
-  .grid .t { color: var(--muted); font-size: 12px; }
-  .bar { position: relative; height: 8px; border-radius: 4px; margin: 18px 0 4px;
-         background: linear-gradient(90deg, var(--low), var(--line) 50%, var(--up)); }
-  .bar i { position: absolute; top: -4px; width: 4px; height: 16px; border-radius: 2px; background: var(--text); }
-  .barlbl { display: flex; justify-content: space-between; color: var(--muted); font-size: 12px; }
-  .chartwrap { position: relative; height: 300px; }
-  h2 { font-size: 16px; margin: 0 0 10px; }
-  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 14px; }
-  th, td { text-align: right; padding: 6px 4px; white-space: nowrap; border-bottom: 1px solid var(--line); }
-  th:first-child, td:first-child { text-align: left; }
-  th { color: var(--muted); font-weight: 500; font-size: 12px; }
-  .empty { color: var(--muted); text-align: center; padding: 40px 0; }
-  ul.alerts { margin: 0; padding-left: 18px; }
-  @media (max-width: 600px) {
-    .grid { grid-template-columns: repeat(2, 1fr); }
-    .price { font-size: 28px; }
-    .chartwrap { height: 240px; }
+
+  .humps svg { width: 100%; height: auto; display: block; }
+  .humps .lbl { font-size: 11px; fill: var(--muted); }
+  .humps .pct { font-size: 12px; font-weight: 700; fill: var(--text); }
+  ul.alerts { list-style: none; margin: 0; padding: 0; }
+  ul.alerts li { display: flex; justify-content: space-between; padding: 8px 4px; border-bottom: 1px dashed var(--line); font-variant-numeric: tabular-nums; }
+  .empty { color: var(--muted); text-align: center; padding: 22px 0; font-size: 13px; }
+  .foot { color: var(--muted); font-size: 12px; text-align: center; margin-top: 18px; }
+
+  @media (max-width: 760px) {
+    .row2 { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 480px) {
+    .price { font-size: 32px; }
+    .gauges { gap: 4px; }
+    .gauge .g-val { font-size: 22px; }
+    .g-desc { font-size: 12px; }
+    .chartwrap { height: 230px; }
+    .card { padding: 18px 14px; }
   }
 </style>
 </head>
 <body>
+<div class="band"></div>
 <main>
   <header>
-    <div>
-      <h1>오늘의 환율</h1>
-      <div class="meta" id="updated">불러오는 중…</div>
-    </div>
-    <div class="actions">
-      <button id="themeBtn" type="button" aria-label="화면 모드 전환">☀️ 라이트</button>
-      <button id="notifyBtn" type="button">🔔 최저가 알림 켜기</button>
-    </div>
+    <h1>오늘의 환율</h1>
+    <div class="sub">하나은행 고시 매매기준율 · 토스뱅크 외화통장 적용 기준</div>
+    <div class="status"><span class="dot" id="dot"></span><span id="updated">불러오는 중…</span></div>
   </header>
 
-  <div class="tabs" role="tablist" id="tabs"></div>
+  <div class="controls">
+    <div class="pills" role="tablist" id="tabs"></div>
+    <button class="switch" id="notifyBtn" type="button" role="switch" aria-checked="false"><span class="track"></span><span class="lbl">최저가 알림</span></button>
+    <button class="switch" id="themeBtn" type="button" role="switch" aria-checked="false"><span class="track"></span><span class="lbl">다크 모드</span></button>
+  </div>
 
-  <section class="card" id="summary"></section>
-  <section class="card">
-    <h2>오늘 흐름 (한국시간, 매매기준율)</h2>
-    <div class="chartwrap"><canvas id="chart"></canvas></div>
-  </section>
-  <section class="card">
-    <h2>오늘 최저가 알림 기록</h2>
-    <div id="alerts"></div>
-  </section>
-  <section class="card">
-    <h2>최근 일별 기록</h2>
+  <section class="card hero" id="summary"><div class="empty">불러오는 중…</div></section>
+
+  <div class="row2">
+    <section class="card">
+      <p class="card-title">오늘 흐름</p>
+      <p class="card-sub">한국시간 · 매매기준율</p>
+      <div class="chartwrap"><canvas id="chart"></canvas></div>
+    </section>
+    <section class="card" id="glance"></section>
+  </div>
+  <div class="row-gap"></div>
+
+  <section class="card humps">
+    <p class="card-title">최근 일별 변동폭</p>
+    <p class="card-sub">하루 최고와 최저의 차이 · 봉우리가 높을수록 많이 움직인 날</p>
     <div id="history"></div>
   </section>
-  <p class="meta" id="footer">데이터: 하나은행 고시 매매기준율(네이버 증권). 화면은 15초마다 실시간 확인하고, 하루 기록은 GitHub Actions가 약 10분마다 저장합니다. 토스뱅크 외화통장은 매매기준율을 그대로 적용하므로 거의 같지만, 고시 시점에 따라 몇십 전 차이가 날 수 있습니다.</p>
+
+  <section class="card">
+    <p class="card-title">오늘 최저가 알림 기록</p>
+    <p class="card-sub">오늘 첫 고시 1시간 후부터, 직전 알림보다 0.1% 이상 내려갈 때</p>
+    <div id="alerts"></div>
+  </section>
+
+  <p class="foot" id="footer">데이터: 하나은행 고시 매매기준율(네이버 증권). 화면은 15초마다 실시간 확인하고, 하루 기록은 GitHub Actions가 약 10분마다 저장합니다. 토스뱅크 외화통장은 매매기준율을 그대로 적용하므로 거의 같지만, 고시 시점에 따라 몇십 전 차이가 날 수 있습니다.</p>
 </main>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <script>
-const NAMES = { USD: "미국 달러", JPY: "일본 엔 (100엔)" };
+const NAMES = { USD: "미국 달러 · USD", JPY: "일본 엔 · JPY (100엔)" };
+const SYM = { USD: "$", JPY: "¥" };
 const unit = (cur) => (cur === "JPY" ? 100 : 1);
 const num = (cur, v) => (v * unit(cur)).toLocaleString("ko-KR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const won = (cur, v) => num(cur, v) + "원";
@@ -108,7 +173,7 @@ const store = {
 };
 
 let data = null, chart = null;
-let liveUrl = null, liveInfo = null;           // Cloudflare Worker 실시간 주소/최근 응답
+let liveUrl = null, liveInfo = null;           // 실시간 주소/최근 응답
 const livePts = { USD: [], JPY: [] };          // fx.json 이후에 실시간으로 받은 점
 const liveNotified = {};                       // 브라우저 알림 중복 방지
 let current = store.get("fx-tab") || "USD";
@@ -158,87 +223,182 @@ function render() {
   if (!curs.includes(current)) current = curs[0];
   const upd = data.updated ? new Date(data.updated * 1000).toLocaleString("ko-KR", { timeZone: "Asia/Seoul" }) : "아직 수집 전";
   const live = liveInfo && liveInfo.rates && liveInfo.rates[current];
-  document.getElementById("updated").innerHTML = live
-    ? `<span style="color:var(--low)">●</span> 실시간 · ${hm(live.ts)}:${String(new Date(live.ts * 1000).getSeconds()).padStart(2, "0")} 고시 · 15초마다 확인`
-    : "마지막 수집: " + upd + " · 1분마다 새로고침";
+  document.getElementById("dot").classList.toggle("on", !!live);
+  document.getElementById("updated").textContent = live
+    ? `실시간 · ${hm(live.ts)}:${String(new Date(live.ts * 1000).getSeconds()).padStart(2, "0")} 고시 · 15초마다 확인`
+    : "마지막 수집 " + upd;
 
   const tabs = document.getElementById("tabs");
   tabs.innerHTML = "";
   for (const cur of curs) {
     const b = document.createElement("button");
-    b.type = "button"; b.role = "tab"; b.textContent = cur;
+    b.type = "button"; b.role = "tab"; b.textContent = `${SYM[cur] || ""} ${cur}`;
     b.setAttribute("aria-selected", cur === current);
     b.onclick = () => { current = cur; store.set("fx-tab", cur); render(); };
     tabs.appendChild(b);
   }
-  const c = data.currencies[current];
+  const c = curs.length ? data.currencies[current] : null;
   if (!c || !c.points || !c.points.length) {
     document.getElementById("summary").innerHTML = '<div class="empty">아직 오늘 데이터가 없습니다.</div>';
+    document.getElementById("glance").innerHTML = "";
+    document.getElementById("history").innerHTML = "";
+    document.getElementById("alerts").innerHTML = "";
     return;
   }
   renderSummary(current, c);
   renderChart(current, c);
+  renderGlance(current, c);
   renderAlerts(current, c);
   renderHistory(current, c);
 }
 
+// 링 게이지 (눈금 + 진행 호 + 끝점)
+function gauge(frac, title, valText, unitText) {
+  const f = Math.max(0, Math.min(1, frac));
+  const R = 46, C = 2 * Math.PI * R;
+  let ticks = "";
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * 2 * Math.PI - Math.PI / 2;
+    const x1 = 60 + Math.cos(a) * 55, y1 = 60 + Math.sin(a) * 55;
+    const x2 = 60 + Math.cos(a) * 59, y2 = 60 + Math.sin(a) * 59;
+    ticks += `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="var(--accent-2)" stroke-width="1.5" stroke-linecap="round"/>`;
+  }
+  const end = f * 2 * Math.PI - Math.PI / 2;
+  const ex = 60 + Math.cos(end) * R, ey = 60 + Math.sin(end) * R;
+  return `<svg viewBox="0 0 120 120" role="img" aria-label="${title} ${valText}${unitText}">
+    ${ticks}
+    <circle cx="60" cy="60" r="${R}" fill="none" stroke="var(--accent-soft)" stroke-width="3"/>
+    <circle cx="60" cy="60" r="${R}" fill="none" stroke="var(--accent)" stroke-width="3" stroke-linecap="round"
+            stroke-dasharray="${(C * f).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 60 60)"/>
+    <circle cx="${ex.toFixed(1)}" cy="${ey.toFixed(1)}" r="4" fill="var(--accent)"/>
+    <text x="60" y="50" text-anchor="middle" class="g-title">${title}</text>
+    <text x="60" y="76" text-anchor="middle"><tspan class="g-val">${valText}</tspan><tspan class="g-unit" dx="2">${unitText}</tspan></text>
+  </svg>`;
+}
+
 function renderSummary(cur, c) {
-  let chg = "";
+  let chg = "", d = 0;
   if (c.prev_close) {
-    const d = (c.last / c.prev_close - 1) * 100;
+    d = (c.last / c.prev_close - 1) * 100;
     const diff = (c.last - c.prev_close) * unit(cur);
     chg = `<span class="chg ${d >= 0 ? "up" : "down"}">${d >= 0 ? "▲" : "▼"} ${Math.abs(diff).toFixed(2)} (${d >= 0 ? "+" : ""}${d.toFixed(2)}%)</span>`;
   }
   const span = c.high - c.low;
-  const pos = span > 0 ? (c.last - c.low) / span : 0.5;
-  const nearLow = pos <= 0.1;
-  let r120 = "";
-  if (c.range120) {
-    r120 = `<div><div class="k">120일 위치</div><div class="v">하위 ${Math.round(c.range120.percentile * 100)}%</div>
-            <div class="t">${won(cur, c.range120.low)} ~ ${won(cur, c.range120.high)}</div></div>`;
-  }
+  const pos = span > 0 ? (c.last - c.low) / span : 0;
+  const pct120 = c.range120 ? c.range120.percentile : null;
+  const g1 = `<div class="gauge">${gauge(pos, "오늘 범위 위치", Math.round(pos * 100), "%")}
+      <span class="tag">오늘 위치</span>
+      <div class="g-desc">0%가 오늘 최저가<small>${won(cur, c.low)} ~ ${won(cur, c.high)}</small></div></div>`;
+  const g2 = pct120 == null ? "" : `<div class="gauge">${gauge(pct120, "최근 120일", Math.round(pct120 * 100), "%")}
+      <span class="tag">120일 위치</span>
+      <div class="g-desc">낮을수록 싼 편<small>${won(cur, c.range120.low)} ~ ${won(cur, c.range120.high)}</small></div></div>`;
+  const g3 = !c.prev_close ? "" : `<div class="gauge">${gauge(Math.min(Math.abs(d), 1), "전일 대비", (d >= 0 ? "+" : "") + d.toFixed(2), "%")}
+      <span class="tag ${d >= 0 ? "gray" : ""}">전일 대비</span>
+      <div class="g-desc">${d >= 0 ? "어제보다 비쌈" : "어제보다 쌈"}<small>전일 ${won(cur, c.prev_close)}</small></div></div>`;
   document.getElementById("summary").innerHTML = `
-    <div class="meta">${NAMES[cur] || cur}</div>
-    <div><span class="price">${won(cur, c.last)}</span>${chg}</div>
-    ${nearLow ? '<span class="badge">지금 오늘 최저가 근처</span>' : ""}
-    <div class="bar" aria-label="오늘 범위 중 현재 위치"><i style="left:calc(${(pos * 100).toFixed(1)}% - 2px)"></i></div>
-    <div class="barlbl"><span>오늘 최저</span><span>오늘 최고</span></div>
-    <div class="grid">
-      <div><div class="k">오늘 최저</div><div class="v down">${won(cur, c.low)}</div><div class="t">${hm(c.low_ts)}</div></div>
-      <div><div class="k">오늘 최고</div><div class="v up">${won(cur, c.high)}</div><div class="t">${hm(c.high_ts)}</div></div>
-      <div><div class="k">오늘 첫 고시</div><div class="v">${won(cur, c.open)}</div></div>
-      ${r120 || `<div><div class="k">전일 종가</div><div class="v">${c.prev_close ? won(cur, c.prev_close) : "-"}</div></div>`}
+    <div class="cur-name">${NAMES[cur] || cur}</div>
+    <div><span class="price" id="priceNow">${won(cur, c.last)}</span>${chg}</div>
+    ${pos <= 0.1 && span > 0 ? '<span class="near">지금 오늘 최저가 근처</span>' : ""}
+    <div class="gauges">${g1}${g2}${g3}</div>`;
+}
+
+function squares(frac, gray) {
+  const n = Math.round(Math.max(0, Math.min(1, frac)) * 10);
+  return `<div class="sq${gray ? " gray" : ""}">${Array.from({ length: 10 }, (_, i) => `<i class="${i < n ? "on" : ""}"></i>`).join("")}</div>`;
+}
+
+function renderGlance(cur, c) {
+  const span = c.high - c.low;
+  const pos = span > 0 ? (c.last - c.low) / span : 0;
+  const p120 = c.range120 ? c.range120.percentile : null;
+  const cheapScore = p120 == null ? 1 - pos : (1 - pos) * 0.4 + (1 - p120) * 0.6;   // 1에 가까울수록 싼 편
+  const verdict = cheapScore >= 0.7 ? "지금은 싼 편이에요" : cheapScore >= 0.4 ? "보통 수준이에요" : "지금은 비싼 편이에요";
+  document.getElementById("glance").innerHTML = `
+    <p class="card-title">한눈에 보기</p>
+    <p class="card-sub">칸이 적을수록 싼 편</p>
+    <p class="blk-h">TODAY</p>
+    <p class="blk-t">${verdict}</p>
+    <p class="blk-s">오늘 범위와 최근 120일 중 지금 위치</p>
+    <div class="sq-row"><span class="ic">${SYM[cur]}</span>${squares(pos)}<b>${Math.round(pos * 100)}%</b></div>
+    ${p120 == null ? "" : `<div class="sq-row"><span class="ic">${SYM[cur]}</span>${squares(p120, true)}<b>${Math.round(p120 * 100)}%</b></div>`}
+    <div class="blk-s" style="margin:4px 0 0">파랑: 오늘 범위 · 회색: 최근 120일</div>
+    <div class="stats">
+      <div><div class="k">오늘 최저</div><div class="v down">${num(cur, c.low)}</div><div class="t">${hm(c.low_ts)}</div></div>
+      <div><div class="k">오늘 최고</div><div class="v up">${num(cur, c.high)}</div><div class="t">${hm(c.high_ts)}</div></div>
+      <div><div class="k">첫 고시</div><div class="v">${num(cur, c.open)}</div><div class="t">${hm(c.points[0][0])}</div></div>
     </div>`;
 }
+
+// 최고/최저에 말풍선 라벨
+const bubbleLabels = {
+  id: "bubbleLabels",
+  afterDatasetsDraw(ch, _a, opts) {
+    const { ctx } = ch;
+    const meta = ch.getDatasetMeta(0);
+    for (const m of opts.marks || []) {
+      const el = meta.data[m.index];
+      if (!el) continue;
+      const text = m.text;
+      ctx.save();
+      ctx.font = "700 11px -apple-system, 'Noto Sans KR', sans-serif";
+      const w = ctx.measureText(text).width + 14, h = 20;
+      let x = Math.min(Math.max(el.x - w / 2, ch.chartArea.left), ch.chartArea.right - w);
+      const y = m.below ? el.y + 10 : el.y - h - 10;
+      ctx.fillStyle = m.color;
+      ctx.beginPath(); ctx.roundRect(x, y, w, h, 10); ctx.fill();
+      ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText(text, x + w / 2, y + h / 2 + 0.5);
+      ctx.beginPath(); ctx.arc(el.x, el.y, 4, 0, Math.PI * 2);
+      ctx.fillStyle = m.color; ctx.fill();
+      ctx.lineWidth = 2; ctx.strokeStyle = css("--card"); ctx.stroke();
+      ctx.restore();
+    }
+  },
+};
 
 function renderChart(cur, c) {
   if (!window.Chart) return;
   const pts = c.points.map(([t, p]) => ({ x: t, y: p * unit(cur) }));
-  const lowPt = [{ x: c.low_ts, y: c.low * unit(cur) }];
-  const alertPts = (c.alerts || []).map((a) => ({ x: a.ts, y: a.price * unit(cur) }));
   const dayStart = Date.parse(c.date + "T00:00:00+09:00") / 1000;
-  const line = css("--accent"), low = css("--low"), grid = css("--line"), muted = css("--muted");
+  const accent = css("--accent"), grid = css("--line"), muted = css("--muted");
+  let lo = 0, hi = 0;
+  pts.forEach((p, i) => { if (p.y < pts[lo].y) lo = i; if (p.y > pts[hi].y) hi = i; });
+  const marks = pts.length > 1 && hi !== lo
+    ? [{ index: hi, text: "최고 " + pts[hi].y.toFixed(2), color: css("--gray-2") },
+       { index: lo, text: "최저 " + pts[lo].y.toFixed(2), color: accent, below: true }]
+    : [{ index: pts.length - 1, text: pts[pts.length - 1].y.toFixed(2), color: accent }];
+  const yPad = Math.max((pts[hi].y - pts[lo].y) * 0.35, pts[hi].y * 0.0006);
   const cfg = {
     type: "line",
-    data: { datasets: [
-      { label: "환율", data: pts, borderColor: line, borderWidth: 2, pointRadius: pts.length < 40 ? 2 : 0, tension: 0.2 },
-      { label: "오늘 최저", data: lowPt, showLine: false, pointRadius: 6, pointBackgroundColor: low, pointBorderColor: low },
-      { label: "알림", data: alertPts, showLine: false, pointRadius: 5, pointStyle: "triangle",
-        pointBackgroundColor: css("--up"), pointBorderColor: css("--up") },
-    ] },
+    data: { datasets: [{
+      label: "환율", data: pts, borderColor: accent, borderWidth: 2.5, tension: 0.4, cubicInterpolationMode: "monotone",
+      pointRadius: pts.length < 30 ? 3 : 0, pointBackgroundColor: accent, fill: true,
+      backgroundColor: (ctx) => {
+        const a = ctx.chart.chartArea;
+        if (!a) return "transparent";
+        const g = ctx.chart.ctx.createLinearGradient(0, a.top, 0, a.bottom);
+        g.addColorStop(0, accent + "55"); g.addColorStop(1, accent + "00");
+        return g;
+      },
+    }] },
     options: {
       responsive: true, maintainAspectRatio: false, animation: false, parsing: false,
+      layout: { padding: { top: 8, right: 8 } },
       interaction: { mode: "nearest", intersect: false },
       scales: {
-        x: { type: "linear", min: Math.floor(Math.min(dayStart + 8 * 3600, pts[0].x) / 10800) * 10800, max: dayStart + 86400, grid: { color: grid },
-             ticks: { color: muted, stepSize: 10800, autoSkip: true, callback: (v) => (v === dayStart + 86400 ? "24:00" : hm(v)) } },
-        y: { grid: { color: grid }, ticks: { color: muted } },
+        x: { type: "linear", min: Math.floor(Math.min(dayStart + 8 * 3600, pts[0].x) / 10800) * 10800, max: dayStart + 86400,
+             grid: { display: false }, border: { color: grid },
+             ticks: { color: muted, stepSize: 10800, callback: (v) => (v === dayStart + 86400 ? "24시" : Number(hm(v).slice(0, 2)) + "시") } },
+        y: { min: pts[lo].y - yPad, max: pts[hi].y + yPad, grid: { color: grid }, border: { display: false },
+             ticks: { color: muted, maxTicksLimit: 5, callback: (v) => v.toFixed(cur === "JPY" ? 1 : 0) } },
       },
       plugins: {
-        legend: { labels: { color: muted, boxWidth: 8, usePointStyle: true } },
-        tooltip: { callbacks: { title: (it) => hm(it[0].parsed.x), label: (it) => `${it.dataset.label}: ${it.parsed.y.toFixed(2)}원` } },
+        legend: { display: false },
+        bubbleLabels: { marks },
+        tooltip: { callbacks: { title: (it) => hm(it[0].parsed.x) + " 고시", label: (it) => ` ${it.parsed.y.toFixed(2)}원` } },
       },
     },
+    plugins: [bubbleLabels],
   };
   if (chart) chart.destroy();
   chart = new Chart(document.getElementById("chart"), cfg);
@@ -247,17 +407,35 @@ function renderChart(cur, c) {
 function renderAlerts(cur, c) {
   const a = c.alerts || [];
   document.getElementById("alerts").innerHTML = a.length
-    ? '<ul class="alerts">' + a.slice().reverse().map((x) => `<li>${hm(x.ts)} — ${won(cur, x.price)}</li>`).join("") + "</ul>"
-    : '<div class="meta">오늘은 아직 최저가 알림이 없습니다. (오늘 첫 고시 1시간 후부터, 직전 알림보다 0.1% 이상 내려갈 때 알림)</div>';
+    ? '<ul class="alerts">' + a.slice().reverse().map((x) => `<li><span>${hm(x.ts)}</span><b class="down">${won(cur, x.price)}</b></li>`).join("") + "</ul>"
+    : '<div class="empty">오늘은 아직 최저가 알림이 없습니다.</div>';
 }
 
+// 일별 변동폭 봉우리 (최근 6일 + 오늘)
 function renderHistory(cur, c) {
-  const h = (c.history || []).slice(-7).reverse();
-  document.getElementById("history").innerHTML = h.length
-    ? `<table><thead><tr><th>날짜</th><th>최저(원)</th><th>최고(원)</th><th>종가(원)</th><th>변동폭</th></tr></thead><tbody>` +
-      h.map((d) => `<tr><td>${d.date.slice(5)}</td><td class="down">${num(cur, d.low)}</td><td class="up">${num(cur, d.high)}</td>
-        <td>${num(cur, d.close)}</td><td>${(((d.high - d.low) / d.low) * 100).toFixed(2)}%</td></tr>`).join("") + "</tbody></table>"
-    : '<div class="meta">하루가 지나면 기록이 쌓입니다.</div>';
+  const W = Math.max(300, Math.round(document.getElementById("history").clientWidth || 700));
+  const days = (c.history || []).slice(W < 520 ? -4 : -6).map((d) => ({ date: d.date, low: d.low, high: d.high, today: false }));
+  if (c.points && c.points.length) days.push({ date: c.date, low: c.low, high: c.high, today: true });
+  if (days.length < 2) {
+    document.getElementById("history").innerHTML = '<div class="empty">하루가 지나면 기록이 쌓입니다.</div>';
+    return;
+  }
+  const H = 230, base = 190, top = 40;
+  const pcts = days.map((d) => ((d.high - d.low) / d.low) * 100);
+  const maxP = Math.max(...pcts, 0.2);
+  const step = W / (days.length + 1), w = step * 0.95;
+  let paths = "", labels = "";
+  days.forEach((d, i) => {
+    const x = step * (i + 1), peak = base - Math.max(8, (pcts[i] / maxP) * (base - top));
+    const color = d.today ? "var(--accent)" : i % 2 ? "var(--accent-2)" : "var(--gray)";
+    paths += `<path d="M${x - w},${base} C${x - w * 0.45},${base} ${x - w * 0.38},${peak} ${x},${peak} C${x + w * 0.38},${peak} ${x + w * 0.45},${base} ${x + w},${base} Z"
+      fill="${color}" fill-opacity="${d.today ? 0.9 : 0.75}"/>`;
+    labels += `<text x="${x}" y="${peak - 8}" text-anchor="middle" class="pct">${pcts[i].toFixed(2)}%</text>
+      <text x="${x}" y="${base + 20}" text-anchor="middle" class="lbl">${d.today ? "오늘" : d.date.slice(5).replace("-", "/")}</text>`;
+  });
+  document.getElementById("history").innerHTML =
+    `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="최근 일별 변동폭">
+       <line x1="0" y1="${base}" x2="${W}" y2="${base}" stroke="var(--line)"/>${paths}${labels}</svg>`;
 }
 
 // ---------- 실시간 (Cloudflare Worker) ----------
@@ -336,9 +514,8 @@ async function initLive() {
 const notifyOn = () => store.get("fx-notify") === "1" && "Notification" in window && Notification.permission === "granted";
 function paintNotifyBtn() {
   const b = document.getElementById("notifyBtn");
-  if (!("Notification" in window)) { b.textContent = "이 브라우저는 알림 미지원"; b.disabled = true; return; }
-  b.classList.toggle("on", notifyOn());
-  b.textContent = notifyOn() ? "🔔 최저가 알림 켜짐" : "🔔 최저가 알림 켜기";
+  if (!("Notification" in window)) { b.querySelector(".lbl").textContent = "알림 미지원"; b.disabled = true; return; }
+  b.setAttribute("aria-checked", notifyOn());
 }
 document.getElementById("notifyBtn").onclick = async () => {
   if (notifyOn()) { store.set("fx-notify", "0"); return paintNotifyBtn(); }
@@ -349,17 +526,17 @@ document.getElementById("notifyBtn").onclick = async () => {
 paintNotifyBtn();
 
 function paintThemeBtn() {
-  const dark = document.documentElement.dataset.theme !== "light";
-  document.getElementById("themeBtn").textContent = dark ? "☀️ 라이트" : "🌙 다크";
+  document.getElementById("themeBtn").setAttribute("aria-checked", document.documentElement.dataset.theme === "dark");
 }
 document.getElementById("themeBtn").onclick = () => {
-  const next = document.documentElement.dataset.theme === "light" ? "dark" : "light";
+  const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
   document.documentElement.dataset.theme = next;
-  store.set("fx-theme", next);
+  store.set("fx-theme2", next);
   paintThemeBtn();
   if (data) render();
 };
 paintThemeBtn();
+let rzT; window.addEventListener("resize", () => { clearTimeout(rzT); rzT = setTimeout(() => data && render(), 200); });
 initLive().then(load).then(() => setInterval(load, liveIsServer ? 15_000 : 60_000));
 </script>
 </body>
