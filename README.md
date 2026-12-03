@@ -60,6 +60,7 @@ curl -fsSL https://raw.githubusercontent.com/turtle0329-dot/fx-smart-buyer-dashb
 - 뉴스 키워드(구글 뉴스): 금리 인상/인하, 개입, 환율 최저/최고 등 강세·약세 단어 집계 + 헤드라인 링크
 - 금리 결정 일정: `/var/lib/fx-live/cb_calendar.yaml` (형식은 `fxbuyer/cb_calendar.yaml`) → 2주 안 일정 표시, 전날 18시 알림
 - 유료 Claude 분석을 쓰려면 config.yaml에 `news_mode: claude` + `ANTHROPIC_API_KEY`
+- 🤖 오늘의 브리핑: `/etc/fx-live.env`에 `GEMINI_API_KEY`(구글 Gemini 무료 API)를 넣으면 AI가 3~4줄로 정리. 없으면 자동 문장. 점수·금액 계산에는 쓰지 않고, 내 예산·기록은 보내지 않음
 
 **📲 앱처럼 쓰기**: 폰에서 `https://<서버>/plan` 접속 → 비밀번호 로그인(90일 유지)
 - 아이폰: Safari 아래 공유 버튼 → **홈 화면에 추가** / 안드로이드: Chrome에 뜨는 **[설치]** 버튼

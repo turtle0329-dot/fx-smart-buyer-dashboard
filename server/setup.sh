@@ -43,6 +43,8 @@ fi
 grep -q '^FX_CONFIG=' "$ENVF" || echo 'FX_CONFIG=/var/lib/fx-live/config.yaml' | sudo tee -a "$ENVF" >/dev/null
 grep -q '^FX_STATE_DIR=' "$ENVF" || echo 'FX_STATE_DIR=/var/lib/fx-live' | sudo tee -a "$ENVF" >/dev/null
 grep -q '^ANTHROPIC_API_KEY=' "$ENVF" || echo 'ANTHROPIC_API_KEY=' | sudo tee -a "$ENVF" >/dev/null
+# 오늘의 브리핑용 구글 Gemini 무료 API 키 (비워두면 자동 문장)
+grep -q '^GEMINI_API_KEY=' "$ENVF" || echo 'GEMINI_API_KEY=' | sudo tee -a "$ENVF" >/dev/null
 grep -q '^FX_PASSWORD=' "$ENVF" || echo "FX_PASSWORD=$(openssl rand -base64 12 | tr -d '/+=' | cut -c1-12)" | sudo tee -a "$ENVF" >/dev/null
 
 echo "==> 서비스 등록"

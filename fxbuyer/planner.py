@@ -11,7 +11,7 @@ import json
 import os
 import time
 
-from . import freeview, ledger, market, news, strategy
+from . import briefing, freeview, ledger, market, news, strategy
 from .analyst import Outlook
 from .config import Config, Goal
 from .rates import fmt
@@ -178,7 +178,7 @@ def build(cfg: Config, state: dict, closes: dict[str, list[float]], current: dic
             "avg_rate": tot["avg_rate"], "budget_krw": round(budget) if budget else None,
             "monthly_krw": g.monthly_krw, "deadline": g.deadline.isoformat() if g.deadline else None,
         })
-    return {
+    plan = {
         "updated": int(time.time()), "date": today.isoformat(), "news_weight": cfg.news_weight,
         "news_mode": mode, "world": world,
         "lookback_days": cfg.lookback_days,
@@ -190,10 +190,16 @@ def build(cfg: Config, state: dict, closes: dict[str, list[float]], current: dic
                        "foreign": p.foreign_amount, "rate": p.rate, "krw": round(p.krw)}
                       for p in purchases[-50:]],
     }
+    # AI 브리핑(설명만): Gemini 무료 → 실패하면 자동 문장. 테스트(world 없음)에서는 자동 문장만
+    plan["briefing"] = briefing.make(plan, state, cfg.briefing_model)
+    return plan
 
 
 def report_text(plan: dict) -> str:
     lines = [f"💱 이번 주 환전 계획 ({plan['date']})"]
+    b = plan.get("briefing")
+    if b and b.get("text"):
+        lines += ["", f"🤖 오늘의 브리핑{' (Gemini)' if b['source'] == 'gemini' else ''}", b["text"]]
     for c, o in plan["outlooks"].items():
         t = plan["techs"][c]
         lines += ["", f"■ {c}: 최근 {plan['lookback_days']}일 중 하위 {t['percentile'] * 100:.0f}% 위치",
@@ -226,6 +232,9 @@ def news_text(plan: dict) -> str:
     if not w:
         return "아직 정세 정보를 모으는 중입니다. 잠시 후 다시 보내주세요."
     lines = ["🌏 국제 정세 (무료 분석)" if plan.get("news_mode") != "claude" else "🌏 국제 정세 (Claude 분석)"]
+    b = plan.get("briefing")
+    if b and b.get("text"):
+        lines += ["", f"🤖 브리핑{' (Gemini)' if b['source'] == 'gemini' else ' (자동)'}", b["text"]]
     if w["market"]:
         lines.append("")
         lines.append("📈 시장 지표 (5일 변화)")

@@ -127,6 +127,7 @@ def _move_alert(cur: str, price: float, prev: float) -> None:
         def force_news(st):  # 뉴스·지표를 새로 받아 판단
             st.setdefault("news_cache", {})["ts"] = 0
             st.setdefault("world_cache", {})["ts"] = 0
+            st.setdefault("briefing", {})["ts"] = 0
         _mutate_state(force_news)
         plan = refresh_plan()
         outlook = (plan or {}).get("outlooks", {}).get(cur)

@@ -119,6 +119,10 @@ main { position:relative; }
 .login input { font-size:17px; padding:12px 14px; text-align:center; }
 .login button { padding:13px; font-size:16px; }
 .err { color:var(--up); font-size:13px; margin-top:10px; }
+.brief { border:1px solid var(--accent); border-radius:14px; padding:12px 14px; margin:8px 0 12px; }
+:root[data-theme="dark"] .brief { box-shadow:0 0 14px rgba(91,194,242,.25); }
+.brief-h { font-weight:800; font-size:14px; margin-bottom:6px; }
+.brief-t { white-space:pre-line; font-size:14px; line-height:1.7; }
 .tiles { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; margin:10px 0 4px; }
 .tile { background:var(--bg); border-radius:12px; padding:10px 12px; }
 .tile b { display:block; font-size:18px; font-variant-numeric:tabular-nums; }
@@ -284,6 +288,15 @@ def _leftover_card(x: dict) -> str:
         <button>판단 받기</button></form>{adv}{clear}</section>"""
 
 
+def _briefing(plan: dict) -> str:
+    b = plan.get("briefing") or {}
+    if not b.get("text"):
+        return ""
+    src = "Gemini 무료 AI가 작성" if b.get("source") == "gemini" else "자동 요약 (AI 키 없음)"
+    return (f'<div class="brief"><div class="brief-h">🤖 오늘의 브리핑 <span class="small">{src}</span></div>'
+            f'<div class="brief-t">{escape(b["text"])}</div></div>')
+
+
 def _world_card(plan: dict, upd: str) -> str:
     """🌏 국제 정세: 종합 판단 · 시장 지표 · 금리 일정 · 헤드라인."""
     claude = plan.get("news_mode") == "claude"
@@ -327,7 +340,7 @@ def _world_card(plan: dict, upd: str) -> str:
             f'<p class="card-title">🌏 국제 정세</p>'
             f'<p class="card-sub">{escape(mode)} · 점수 +는 외화가 오를 전망(빨리 사는 게 유리) · '
             f'최종 점수에 {plan["news_weight"]:.0%} 반영 · 계산 {upd}</p>'
-            f'<div class="verdict">{verdict}</div>'
+            f'{_briefing(plan)}<div class="verdict">{verdict}</div>'
             f'<p class="sub-h">📈 시장 지표</p>{tiles}'
             f'<p class="sub-h">📅 금리 결정 일정 (2주)</p>{ev}'
             f'<p class="sub-h">📰 오늘의 환율 뉴스</p><div class="heads">{heads}</div></section>')

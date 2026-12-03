@@ -27,6 +27,7 @@ class Goal:
 @dataclass
 class Config:
     model: str = "claude-opus-5-5"
+    briefing_model: str = "gemini-flash-latest"   # AI 브리핑 모델 (GEMINI_API_KEY 있을 때)
     news_mode: str = "free"   # free: 무료(지표+키워드) · claude: Claude 뉴스 분석(키 필요, 유료)
     news_weight: float = 0.35
     lookback_days: int = 120
@@ -70,6 +71,7 @@ def load(path: Path | None = None) -> Config:
     return Config(
         model=raw.get("model", "claude-opus-5-5"),
         news_mode=str(raw.get("news_mode", "free")).lower(),
+        briefing_model=str(raw.get("briefing_model", "gemini-flash-latest")),
         news_weight=float(raw.get("news_weight", 0.35)),
         lookback_days=int(raw.get("lookback_days", 120)),
         goals=goals,
