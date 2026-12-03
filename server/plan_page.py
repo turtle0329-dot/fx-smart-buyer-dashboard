@@ -94,6 +94,31 @@ button.ghost { background:transparent; color:var(--muted); border:1px solid var(
 .theme { position:absolute; top:18px; right:16px; background:var(--card); color:var(--text); border:1px solid var(--line);
          padding:6px 12px; font-size:13px; border-radius:999px; }
 main { position:relative; }
+.tabbar { display:none; }
+.install { display:none; align-items:center; gap:10px; background:var(--card); border:1px solid var(--line);
+           border-radius:14px; padding:10px 12px; margin-bottom:14px; font-size:13px; }
+.install img { width:36px; height:36px; border-radius:9px; flex:none; }
+.install .x { margin-left:auto; background:transparent; color:var(--muted); padding:4px 8px; }
+.logout { text-align:center; margin-top:8px; }
+@media (max-width:640px) {
+  .jump { display:none; }
+  body { padding-bottom:calc(64px + env(safe-area-inset-bottom)); }
+  .tabbar { display:flex; position:fixed; left:0; right:0; bottom:0; z-index:10; background:var(--card);
+            border-top:1px solid var(--line); padding:6px 4px calc(6px + env(safe-area-inset-bottom)); }
+  .tabbar a { flex:1; display:flex; flex-direction:column; align-items:center; gap:2px; text-decoration:none;
+              color:var(--muted); font-size:10.5px; font-weight:700; padding:4px 0; border-radius:10px; }
+  .tabbar a span { font-size:20px; line-height:1.1; filter:grayscale(1); opacity:.7; }
+  .tabbar a.on { color:var(--accent); }
+  .tabbar a.on span { filter:none; opacity:1; }
+  :root[data-theme="dark"] .tabbar { box-shadow:0 -4px 18px rgba(0,0,0,.35); }
+}
+@media (display-mode: standalone) { main { padding-top:calc(22px + env(safe-area-inset-top)); } .band { display:none; } }
+.login { max-width:360px; margin:12vh auto 0; text-align:center; }
+.login img { width:84px; height:84px; border-radius:20px; box-shadow:0 8px 24px rgba(47,151,214,.35); }
+.login form { display:grid; grid-template-columns:1fr; gap:10px; margin-top:20px; }
+.login input { font-size:17px; padding:12px 14px; text-align:center; }
+.login button { padding:13px; font-size:16px; }
+.err { color:var(--up); font-size:13px; margin-top:10px; }
 .note { font-size:12px; color:var(--muted); margin-top:8px; }
 """
 
@@ -250,11 +275,92 @@ def _tools(x: dict | None) -> str:
             + _calc_card(x) + _alerts_card(x) + _move_card(x) + _leftover_card(x) + _report_card(x) + "</div>")
 
 
-def render(plan: dict | None, cfg, error: str | None, msg: str, ext: dict | None = None) -> str:
-    head = ('<!doctype html><html lang="ko" data-theme="light"><head><meta charset="utf-8">'
-            '<meta name="viewport" content="width=device-width, initial-scale=1"><title>내 환전 계획</title>'
+TABS = [("plan", "📋", "계획"), ("calc", "🧮", "계산기"), ("alerts", "🎯", "알림"), ("report", "📊", "리포트"), ("record", "📝", "기록")]
+
+APP_JS = """<script>
+(function(){
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(function(){});
+  var r = document.documentElement, meta = document.querySelector('meta[name="theme-color"]');
+  function tc(){ if (meta) meta.content = r.dataset.theme === "dark" ? "#16212c" : "#ffffff"; }
+  tc(); new MutationObserver(tc).observe(r, {attributes:true, attributeFilter:["data-theme"]});
+  var standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+  // 앱을 다시 열면(1분 이상 지난 뒤) 최신 환율로 새로고침
+  var hid = 0;
+  document.addEventListener("visibilitychange", function(){
+    if (document.hidden) hid = Date.now();
+    else if (hid && Date.now() - hid > 60000 && !document.activeElement.matches("input")) location.reload();
+  });
+  // 홈 화면에 추가 안내 (폰 브라우저에서만, 닫으면 다시 안 보임)
+  var box = document.getElementById("install");
+  if (box && !standalone && innerWidth <= 640) {
+    var off = false; try { off = localStorage.getItem("fx-install-off") === "1"; } catch(e) {}
+    var ios = /iphone|ipad|ipod/i.test(navigator.userAgent), txt = document.getElementById("install-txt"), deferred;
+    if (!off && ios) { txt.innerHTML = "<b>앱처럼 쓰기</b><br>Safari 아래 공유 버튼 → <b>홈 화면에 추가</b>"; box.style.display = "flex"; }
+    window.addEventListener("beforeinstallprompt", function(e){
+      e.preventDefault(); deferred = e; if (off) return;
+      txt.innerHTML = "<b>앱으로 설치</b><br>홈 화면에서 바로 열 수 있어요"; box.style.display = "flex";
+      var b = document.getElementById("install-go"); b.style.display = "inline-block";
+      b.onclick = function(){ deferred.prompt(); deferred.userChoice.then(function(){ box.style.display = "none"; }); };
+    });
+    document.getElementById("install-x").onclick = function(){ box.style.display = "none"; try { localStorage.setItem("fx-install-off", "1"); } catch(e) {} };
+  }
+  // 아래 탭: 지금 보고 있는 영역 표시
+  var tabs = document.querySelectorAll(".tabbar a");
+  if (tabs.length) {
+    var ids = Array.prototype.map.call(tabs, function(a){ return a.getAttribute("href").slice(1); });
+    function mark(){
+      var cur = ids[0];
+      ids.forEach(function(id){ var el = document.getElementById(id); if (el && el.getBoundingClientRect().top < 140) cur = id; });
+      if (innerHeight + scrollY >= document.body.scrollHeight - 4 && scrollY > 0) cur = ids[ids.length - 1];
+      tabs.forEach(function(a){ a.classList.toggle("on", a.getAttribute("href") === "#" + cur); });
+    }
+    addEventListener("scroll", mark, {passive:true}); mark();
+  }
+})();
+</script>"""
+
+
+def _head(title: str) -> str:
+    return ('<!doctype html><html lang="ko" data-theme="light"><head><meta charset="utf-8">'
+            '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">'
+            f'<title>{escape(title)}</title>'
+            '<link rel="manifest" href="/manifest.webmanifest">'
+            '<link rel="icon" href="/icons/icon-192.png">'
+            '<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">'
+            '<meta name="apple-mobile-web-app-capable" content="yes">'
+            '<meta name="mobile-web-app-capable" content="yes">'
+            '<meta name="apple-mobile-web-app-title" content="환전">'
+            '<meta name="apple-mobile-web-app-status-bar-style" content="default">'
+            '<meta name="theme-color" content="#ffffff">'
             '<script>try{var t=localStorage.getItem("fx-theme2");if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>'
             f"<style>{CSS}</style></head><body><div class=band></div><main>")
+
+
+def login_page(failed: bool) -> str:
+    err = '<div class="err">비밀번호가 맞지 않아요. 다시 입력하세요.</div>' if failed else ""
+    return (_head("환전 도우미 로그인") + '<div class="login"><img src="/icons/icon-192.png" alt="">'
+            '<h1 style="margin-top:16px">환전 도우미</h1><div class="sub">서버 설치 때 받은 비밀번호를 입력하세요</div>'
+            '<form method="post" action="/plan/login">'
+            '<input type="password" name="password" autocomplete="current-password" required placeholder="비밀번호" autofocus>'
+            '<button>로그인</button></form>' + err
+            + f'<div class="small" style="margin-top:14px">한 번 로그인하면 {90}일 동안 유지돼요</div></div>'
+            + APP_JS + "</main></body></html>")
+
+
+def _app_chrome() -> str:
+    install = ('<div class="install" id="install"><img src="/icons/icon-192.png" alt="">'
+               '<span id="install-txt"></span>'
+               '<button id="install-go" style="display:none;padding:7px 12px">설치</button>'
+               '<button class="x" id="install-x" aria-label="닫기">✕</button></div>')
+    tabbar = ('<nav class="tabbar">' + "".join(f'<a href="#{k}"><span>{i}</span>{t}</a>' for k, i, t in TABS) + "</nav>")
+    logout = ('<form class="logout" method="post" action="/plan/logout">'
+              '<button class="ghost">로그아웃</button></form>')
+    return install, tabbar + logout + APP_JS
+
+
+def render(plan: dict | None, cfg, error: str | None, msg: str, ext: dict | None = None) -> str:
+    head = _head("내 환전 계획")
+    install, tail = _app_chrome()
     top = ('<button class="theme" id="themeBtn" type="button">🌙 다크</button>'
            '<script>(function(){var b=document.getElementById("themeBtn"),r=document.documentElement;'
            'function p(){b.textContent=r.dataset.theme==="dark"?"☀️ 라이트":"🌙 다크";}p();'
@@ -263,13 +369,13 @@ def render(plan: dict | None, cfg, error: str | None, msg: str, ext: dict | None
            '<header><h1>내 환전 계획</h1><div class="sub">과거 환율 위치 + 뉴스 분석 + 원금 기준</div></header>'
            '<nav class="modes"><div class="pills"><a href="/">📈 실시간 환율</a>'
            '<a class="on" href="/plan" aria-current="page">🧭 반자동 환전</a></div></nav>')
-    top += '<nav class="jump">' + "".join(f'<a href="#{k}">{v}</a>' for k, v in JUMP) + "</nav>"
+    top += '<nav class="jump">' + "".join(f'<a href="#{k}">{v}</a>' for k, v in JUMP) + "</nav>" + install
     if msg:
         top += f'<div class="msg">{escape(msg)}</div>'
     if not plan:
         why = escape(error) if error else "예산 설정(/var/lib/fx-live/config.yaml)이 없거나 아직 환율을 받는 중입니다. 1분 뒤 새로고침하세요."
         return (head + top + f'<section class="card" id="plan"><div class="empty">{why}</div></section>'
-                + _tools(ext) + "</main></body></html>")
+                + _tools(ext) + tail + "</main></body></html>")
 
     upd = dt.datetime.fromtimestamp(plan["updated"], KST).strftime("%m/%d %H:%M")
     goals = '<div class="goals" id="plan">' + "".join(_goal_card(g) for g in plan["goals"]) + "</div>"
@@ -305,4 +411,4 @@ def render(plan: dict | None, cfg, error: str | None, msg: str, ext: dict | None
     table = ('<section class="card"><p class="card-title">환전 기록</p><p class="card-sub">최근 50건</p>'
              + (f'<div class="scroll"><table><tr><th>날짜</th><th>목표</th><th>외화</th><th>환율</th><th>원화</th></tr>{rows}</table></div>'
                 if rows else '<div class="empty">아직 기록이 없습니다.</div>') + "</section>")
-    return head + top + goals + news_card + _tools(ext) + form + table + "</main></body></html>"
+    return head + top + goals + news_card + _tools(ext) + form + table + tail + "</main></body></html>"

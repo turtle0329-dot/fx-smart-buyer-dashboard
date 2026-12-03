@@ -1,0 +1,22 @@
+{
+  "name": "환전 도우미",
+  "short_name": "환전",
+  "description": "토스로 달러·엔화를 싸게 사는 반자동 환전 도우미",
+  "lang": "ko",
+  "id": "/plan",
+  "start_url": "/plan",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f2f6f9",
+  "theme_color": "#47b0e6",
+  "icons": [
+    {"src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png"},
+    {"src": "/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ],
+  "shortcuts": [
+    {"name": "환율 계산기", "url": "/plan#calc"},
+    {"name": "실시간 환율", "url": "/"}
+  ]
+}

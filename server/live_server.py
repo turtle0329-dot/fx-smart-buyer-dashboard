@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import base64
 import datetime as dt
+import hashlib
 import hmac
 import json
 import mimetypes
@@ -43,6 +44,8 @@ ALLOWED_ORIGINS = os.environ.get(
 ).split(",")
 
 DOCS = Path(__file__).resolve().parent.parent / "docs"
+mimetypes.add_type("application/manifest+json", ".webmanifest")
+SESSION_DAYS = 90   # 앱(홈 화면)에서 로그인 유지 기간
 
 # 서버에서는 저장소의 docs/data 대신 별도 파일에 기록
 intraday.OUT = Path(os.environ.get("FX_DATA", "/var/lib/fx-live/fx.json"))
@@ -449,47 +452,96 @@ class Handler(BaseHTTPRequestHandler):
         fwd = self.headers.get("X-Forwarded-For", "")
         return fwd.split(",")[-1].strip() if fwd else self.client_address[0]
 
-    def _authed(self) -> bool:
-        """/plan 은 비밀번호(Basic 인증). FX_PASSWORD 미설정이면 꺼짐. 15분 안에 8번 틀리면 15분 잠금."""
-        if not PASSWORD:
-            self._send(404, "비밀번호(FX_PASSWORD)가 설정되지 않아 계획 페이지가 꺼져 있습니다.".encode(),
-                       "text/plain; charset=utf-8")
-            return False
+    @staticmethod
+    def _sign(exp: int) -> str:
+        key = hashlib.sha256(b"fx-session:" + PASSWORD.encode()).digest()  # 비밀번호를 바꾸면 기존 로그인 모두 해제
+        return f"{exp}.{hmac.new(key, str(exp).encode(), hashlib.sha256).hexdigest()}"
+
+    def _cookie_ok(self) -> bool:
+        for part in self.headers.get("Cookie", "").split(";"):
+            k, _, v = part.strip().partition("=")
+            if k == "fxs" and "." in v:
+                try:
+                    exp = int(v.split(".", 1)[0])
+                except ValueError:
+                    return False
+                return exp > time.time() and hmac.compare_digest(v, self._sign(exp))
+        return False
+
+    def _locked(self) -> bool:
         ip, now = self._client_ip(), time.time()
         with _lock:
             recent = [t for t in _fails.get(ip, []) if now - t < LOCK_SEC]
             _fails[ip] = recent
-        if len(recent) >= MAX_FAILS:
+        return len(recent) >= MAX_FAILS
+
+    def _fail(self) -> None:
+        with _lock:
+            _fails.setdefault(self._client_ip(), []).append(time.time())
+
+    def _authed(self, login_page: bool = False) -> bool:
+        """/plan 은 비밀번호 로그인(쿠키 90일 유지) 또는 Basic 인증. FX_PASSWORD 미설정이면 꺼짐.
+        15분 안에 8번 틀리면 15분 잠금."""
+        if not PASSWORD:
+            self._send(404, "비밀번호(FX_PASSWORD)가 설정되지 않아 계획 페이지가 꺼져 있습니다.".encode(),
+                       "text/plain; charset=utf-8")
+            return False
+        if self._cookie_ok():
+            return True
+        if self._locked():
             self._send(429, "비밀번호를 여러 번 틀려 15분간 잠겼습니다.".encode(), "text/plain; charset=utf-8")
             return False
         h = self.headers.get("Authorization", "")
-        if h.startswith("Basic "):
+        if h.startswith("Basic "):  # curl 등 프로그램 접근용
             try:
                 pw = base64.b64decode(h[6:]).decode().split(":", 1)[1]
                 if hmac.compare_digest(pw.encode(), PASSWORD.encode()):
                     return True
             except Exception:  # noqa: BLE001
                 pass
-            with _lock:
-                _fails.setdefault(ip, []).append(now)
-        self.send_response(401)
-        self.send_header("WWW-Authenticate", 'Basic realm="fx-plan", charset="UTF-8"')
+            self._fail()
+        if login_page:
+            q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            self._send(200, plan_page.login_page(bool(q.get("fail"))).encode(), "text/html; charset=utf-8")
+        else:
+            self._send(401, b'{"error":"login required"}')
+        return False
+
+    def _login(self, form: dict) -> None:
+        pw = (form.get("password") or [""])[0]
+        if self._locked():
+            return self._send(429, "비밀번호를 여러 번 틀려 15분간 잠겼습니다.".encode(), "text/plain; charset=utf-8")
+        if not PASSWORD or not hmac.compare_digest(pw.encode(), PASSWORD.encode()):
+            self._fail()
+            return self._go("/plan?fail=1")
+        exp = int(time.time()) + SESSION_DAYS * 86400
+        secure = "; Secure" if self.headers.get("X-Forwarded-Proto") == "https" else ""
+        self._go("/plan", f"fxs={self._sign(exp)}; Path=/; Max-Age={SESSION_DAYS * 86400}; HttpOnly; SameSite=Lax{secure}")
+
+    def _go(self, location: str, cookie: str | None = None) -> None:
+        self.send_response(303)
+        self.send_header("Location", location)
+        if cookie:
+            self.send_header("Set-Cookie", cookie)
         self.send_header("Content-Length", "0")
         self.end_headers()
-        return False
 
     def do_POST(self):  # noqa: N802
         path = self.path.split("?")[0]
-        if path not in ("/plan/record", "/plan/alert", "/plan/leftover"):
+        if path not in ("/plan/record", "/plan/alert", "/plan/leftover", "/plan/login", "/plan/logout"):
             return self._send(404, b'{"error":"not found"}')
-        if not self._authed():
-            return
-        # 다른 사이트에서 몰래 보내는 기록 요청 차단 (Origin/Referer가 이 서버여야 함)
+        # 다른 사이트에서 몰래 보내는 요청 차단 (Origin/Referer가 이 서버여야 함)
         src = self.headers.get("Origin") or self.headers.get("Referer") or ""
         if urllib.parse.urlparse(src).netloc != self.headers.get("Host"):
             return self._send(403, b'{"error":"origin"}')
         n = int(self.headers.get("Content-Length", "0") or 0)
         form = urllib.parse.parse_qs(self.rfile.read(min(n, 4096)).decode())
+        if path == "/plan/login":
+            return self._login(form)
+        if path == "/plan/logout":
+            return self._go("/plan", "fxs=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax")
+        if not self._authed():
+            return
         if path != "/plan/record":
             return self._redirect(self._tool_post(path, form), "#tools")
         cfg = _cfg()
@@ -505,10 +557,7 @@ class Handler(BaseHTTPRequestHandler):
         self._redirect(msg)
 
     def _redirect(self, msg: str, anchor: str = ""):
-        self.send_response(303)
-        self.send_header("Location", "/plan?msg=" + urllib.parse.quote(msg) + anchor)
-        self.send_header("Content-Length", "0")
-        self.end_headers()
+        self._go("/plan?msg=" + urllib.parse.quote(msg) + anchor)
 
     def _tool_post(self, path: str, form: dict) -> str:
         f = {k: v[0] for k, v in form.items()}
@@ -528,7 +577,7 @@ class Handler(BaseHTTPRequestHandler):
         with _lock:
             st = dict(_state)
         if path in ("/plan", "/plan.json"):
-            if not self._authed():
+            if not self._authed(login_page=path == "/plan"):
                 return
             plan = st["plan"] or refresh_plan()
             if path == "/plan.json":

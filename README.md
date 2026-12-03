@@ -55,6 +55,10 @@ curl -fsSL https://raw.githubusercontent.com/turtle0329-dot/fx-smart-buyer-dashb
    - 급변 알림: 전일 대비 1%(`notify.move_alert_pct`)씩 움직일 때 Claude 뉴스 요약과 함께
    - 남은 엔화: 여행 후 `/leftover 30000` → 보관/되팔기 판단, 엔화가 비쌀 때(120일 상위 20%) 주 1회 알림
 
+**📲 앱처럼 쓰기**: 폰에서 `https://<서버>/plan` 접속 → 비밀번호 로그인(90일 유지)
+- 아이폰: Safari 아래 공유 버튼 → **홈 화면에 추가** / 안드로이드: Chrome에 뜨는 **[설치]** 버튼
+- 홈 화면 아이콘으로 열면 주소창 없이 전체 화면, 아래 탭(계획·계산기·알림·리포트·기록)으로 이동
+
 개인 데이터(원금 설정·환전 기록)는 서버의 `/var/lib/fx-live/`에만 저장되고 이 공개 저장소에는 올라가지 않습니다.
 - 원금·출발일: `sudo nano /var/lib/fx-live/config.yaml` (형식: `config.example.yaml`)
 - Claude 키·텔레그램·비밀번호: `sudo nano /etc/fx-live.env`
