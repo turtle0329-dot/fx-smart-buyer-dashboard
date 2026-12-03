@@ -21,6 +21,7 @@ class Goal:
     target_foreign: float | None = None
     deadline: dt.date | None = None
     monthly_krw: float | None = None
+    target_krw: float | None = None  # 여행: 원화 예산으로 목표를 정할 때
 
 
 @dataclass
@@ -47,7 +48,7 @@ def _load_dotenv() -> None:
 
 def load(path: Path | None = None) -> Config:
     _load_dotenv()
-    path = path or ROOT / "config.yaml"
+    path = path or Path(os.environ.get("FX_CONFIG", ROOT / "config.yaml"))
     raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     goals = []
     for g in raw.get("goals", []):
@@ -62,7 +63,7 @@ def load(path: Path | None = None) -> Config:
         goals.append(Goal(
             name=g["name"], type=g["type"], currency=cur,
             target_foreign=g.get("target_foreign"), deadline=deadline,
-            monthly_krw=g.get("monthly_krw"),
+            monthly_krw=g.get("monthly_krw"), target_krw=g.get("target_krw"),
         ))
     n = raw.get("notify", {}) or {}
     return Config(

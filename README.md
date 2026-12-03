@@ -37,6 +37,23 @@ curl -fsSL https://raw.githubusercontent.com/turtle0329-dot/fx-smart-buyer-dashb
 끝에 나오는 `https://...sslip.io` 주소를 `docs/data/live.json`에 `{"url": "<주소>", "server": true}`로 넣으면 페이지가 서버 모드로 바뀝니다.
 텔레그램: `sudo nano /etc/fx-live.env` 수정 후 `sudo systemctl restart fx-live`. 상태 확인: `systemctl status fx-live`, 로그: `journalctl -u fx-live -f`.
 
+## 반자동 환전 계획 (서버 모드 B에서 동작)
+과거 환율 + 뉴스 + 내 원금으로 **이번 주 얼마를 환전할지** 계산하고, **오늘 최저가일 때** 알려줍니다. 환전 버튼은 토스에서 직접 누릅니다(토스는 자동 환전 API가 없음).
+
+1. 판단 점수 = 0.65 × 과거 120일 중 지금 위치(쌀수록 +) + 0.35 × 뉴스 점수 × 확신도 (Claude가 최근 48시간 헤드라인 분석)
+2. 점수로 기본 금액의 0.3~2배를 정함
+   - 미국주식(invest): 월 원금 ÷ 주 수가 기본. 비쌀 때 아낀 돈은 최대 3개월 이월해 쌀 때 사용
+   - 일본여행(travel): 남은 원금 ÷ 남은 주 수가 기본. 출발 7일 전엔 남은 금액 전부
+3. 오늘 최저가 신호(첫 고시 1시간 후, 직전보다 0.1% 더 하락)가 오면 텔레그램:
+   "지금 OO원 → OO USD 환전" + **[✅ 환전했어요]** 버튼 → 누르면 그 금액이 기록되고 이번 주 남은 금액이 줄어듦
+4. 평일 09:30 계획 요약, 금요일 14:00 이번 주 남은 금액 알림
+5. `https://<서버>/plan` (비밀번호): 목표별 원금 사용률·이번 주 권장 금액·뉴스 판단·기록 입력/목록
+
+개인 데이터(원금 설정·환전 기록)는 서버의 `/var/lib/fx-live/`에만 저장되고 이 공개 저장소에는 올라가지 않습니다.
+- 원금·출발일: `sudo nano /var/lib/fx-live/config.yaml` (형식: `config.example.yaml`)
+- Claude 키·텔레그램·비밀번호: `sudo nano /etc/fx-live.env`
+- 수정 후 `sudo systemctl restart fx-live`
+
 ## 설정
 1. Settings → General → 맨 아래 Danger Zone → **Change visibility → Public** (GitHub Pages 무료 사용 조건)
 2. Settings → Pages → Source: `Deploy from a branch`, Branch: `main`, 폴더 `/docs` → Save

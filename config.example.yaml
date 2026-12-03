@@ -1,0 +1,18 @@
+# 서버의 /var/lib/fx-live/config.yaml 로 복사돼 사용됩니다 (setup.sh가 자동 복사).
+# 수정:  sudo nano /var/lib/fx-live/config.yaml  →  sudo systemctl restart fx-live
+
+model: claude-opus-5-5      # 뉴스 분석 모델 (ANTHROPIC_API_KEY가 있을 때만 사용)
+news_weight: 0.35           # 최종 점수 중 뉴스 비중 (나머지 0.65는 과거 환율 위치)
+lookback_days: 120          # "지금 환율이 싼가"를 판단할 기간(거래일)
+
+goals:
+  - name: 미국주식
+    type: invest            # 매달 예산 안에서: 싸면 더, 비싸면 덜. 안 쓴 돈은 최대 3개월 이월
+    currency: USD
+    monthly_krw: 500000     # 월 원금 (원)
+
+  - name: 일본여행
+    type: travel            # 출발일까지 나눠서 환전, 출발 7일 전엔 남은 금액 전부
+    currency: JPY
+    target_krw: 1000000     # 여행 원금 (원)  ※ 예시값 — 정해지면 수정
+    deadline: 2027-03-03    # 출발일          ※ 예시값 — 정해지면 수정

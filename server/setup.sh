@@ -19,10 +19,12 @@ fi
 echo "==> 코드 받기"
 if [ -d "$APP/.git" ]; then sudo git -C "$APP" pull -q; else sudo git clone -q --depth 1 "$REPO" "$APP"; fi
 sudo python3 -m venv "$APP/.venv"
-sudo "$APP/.venv/bin/pip" install -q requests pyyaml
+sudo "$APP/.venv/bin/pip" install -q requests pyyaml feedparser anthropic
 sudo mkdir -p /var/lib/fx-live
 # 오늘 기록을 이어받기 (GitHub에 쌓인 10분 기록으로 시작)
 [ -f /var/lib/fx-live/fx.json ] || sudo cp "$APP/docs/data/fx.json" /var/lib/fx-live/fx.json
+# 환전 계획 예산 설정 (원금·출발일). 이미 있으면 그대로 둠
+[ -f /var/lib/fx-live/config.yaml ] || sudo cp "$APP/config.example.yaml" /var/lib/fx-live/config.yaml
 
 echo "==> 설정 파일 ($ENVF)"
 if [ ! -f "$ENVF" ]; then
@@ -30,11 +32,18 @@ if [ ! -f "$ENVF" ]; then
 # 텔레그램 최저가 알림 (비워두면 알림 없이 동작). 수정 후: sudo systemctl restart fx-live
 TELEGRAM_BOT_TOKEN=
 TELEGRAM_CHAT_ID=
+# 뉴스 분석용 Claude API 키 (비워두면 과거 환율 위치만으로 판단)
+ANTHROPIC_API_KEY=
 FX_POLL_SEC=15
 FX_DATA=/var/lib/fx-live/fx.json
 CONF
   sudo chmod 600 "$ENVF"
 fi
+# 환전 계획 기능 설정 (예전 설치에도 없는 항목만 추가)
+grep -q '^FX_CONFIG=' "$ENVF" || echo 'FX_CONFIG=/var/lib/fx-live/config.yaml' | sudo tee -a "$ENVF" >/dev/null
+grep -q '^FX_STATE_DIR=' "$ENVF" || echo 'FX_STATE_DIR=/var/lib/fx-live' | sudo tee -a "$ENVF" >/dev/null
+grep -q '^ANTHROPIC_API_KEY=' "$ENVF" || echo 'ANTHROPIC_API_KEY=' | sudo tee -a "$ENVF" >/dev/null
+grep -q '^FX_PASSWORD=' "$ENVF" || echo "FX_PASSWORD=$(openssl rand -base64 12 | tr -d '/+=' | cut -c1-12)" | sudo tee -a "$ENVF" >/dev/null
 
 echo "==> 서비스 등록"
 sudo tee /etc/systemd/system/fx-live.service >/dev/null <<UNIT
@@ -83,7 +92,9 @@ echo
 echo "================================================"
 curl -fsS "http://127.0.0.1:8787/health" && echo
 echo "웹페이지:    https://$HOST"
+echo "내 환전 계획: https://$HOST/plan   (아이디 아무거나, 비밀번호: $(sudo grep '^FX_PASSWORD=' "$ENVF" | cut -d= -f2))"
 echo "데이터 확인: https://$HOST/rates"
 echo "이 주소를 Claude에게 알려주세요. (인증서 발급에 1~2분 걸릴 수 있음)"
-echo "텔레그램 알림: sudo nano $ENVF  →  sudo systemctl restart fx-live"
+echo "텔레그램·Claude 키: sudo nano $ENVF  →  sudo systemctl restart fx-live"
+echo "원금·출발일:      sudo nano /var/lib/fx-live/config.yaml  →  sudo systemctl restart fx-live"
 echo "================================================"

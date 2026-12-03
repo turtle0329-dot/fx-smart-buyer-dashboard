@@ -43,3 +43,44 @@ def fetch_commands(offset: int | None) -> tuple[list[str], int | None]:
         if str(msg.get("chat", {}).get("id")) == chat_id and msg.get("text"):
             texts.append(msg["text"].strip())
     return texts, offset
+
+
+# ---------- 서버용 (상시 실행: 버튼 + 롱폴링) ----------
+
+def send_button(text: str, button_text: str, callback_data: str) -> None:
+    if not enabled():
+        return
+    _call("sendMessage", chat_id=os.environ["TELEGRAM_CHAT_ID"], text=text[:4000],
+          disable_web_page_preview=True,
+          reply_markup={"inline_keyboard": [[{"text": button_text, "callback_data": callback_data[:64]}]]})
+
+
+def poll_updates(offset: int | None, timeout: int = 25) -> tuple[list[dict], int | None]:
+    """내 chat에서 온 텍스트/버튼 이벤트. 반환: [{"kind": "text"|"button", ...}], 다음 offset."""
+    if not enabled():
+        return [], offset
+    params = {"timeout": timeout, "allowed_updates": ["message", "callback_query"]}
+    if offset is not None:
+        params["offset"] = offset
+    r = requests.post(API.format(token=os.environ["TELEGRAM_BOT_TOKEN"], method="getUpdates"),
+                      json=params, timeout=timeout + 10)
+    r.raise_for_status()
+    chat_id = str(os.environ["TELEGRAM_CHAT_ID"])
+    events = []
+    for u in r.json()["result"]:
+        offset = u["update_id"] + 1
+        msg = u.get("message") or {}
+        cq = u.get("callback_query") or {}
+        if str(msg.get("chat", {}).get("id")) == chat_id and msg.get("text"):
+            events.append({"kind": "text", "text": msg["text"].strip()})
+        elif cq and str((cq.get("message") or {}).get("chat", {}).get("id")) == chat_id:
+            events.append({"kind": "button", "id": cq["id"], "data": cq.get("data", ""),
+                           "message_id": cq["message"]["message_id"], "text": cq["message"].get("text", "")})
+    return events, offset
+
+
+def answer_button(callback_id: str, message_id: int, old_text: str, result: str) -> None:
+    """버튼을 누른 뒤: 토스트 표시 + 버튼 제거하고 결과를 메시지에 덧붙임."""
+    _call("answerCallbackQuery", callback_query_id=callback_id, text=result[:190])
+    _call("editMessageText", chat_id=os.environ["TELEGRAM_CHAT_ID"], message_id=message_id,
+          text=(old_text + "\n\n✅ " + result)[:4000])
