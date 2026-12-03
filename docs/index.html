@@ -9,13 +9,13 @@
   :root {
     --bg: #f2f6f9; --card: #ffffff; --text: #2a3542; --muted: #8995a2; --line: #e5ecf2;
     --accent: #47b0e6; --accent-2: #8fd0f2; --accent-soft: #e3f3fc; --band: #bfe5f8;
-    --gray: #b8c1ca; --gray-2: #6e7a86; --up: #ec7a7f; --down: #2f97d6;
+    --gray: #b8c1ca; --track: #e2e6ea; --gray-2: #6e7a86; --up: #ec7a7f; --down: #2f97d6;
     --shadow: 0 2px 10px rgba(40, 90, 130, 0.06);
   }
   :root[data-theme="dark"] {
     --bg: #0e1620; --card: #16212c; --text: #e5edf4; --muted: #8b9aa8; --line: #253444;
     --accent: #5bc2f2; --accent-2: #3b8fbf; --accent-soft: #15324a; --band: #1f4f6e;
-    --gray: #4a5866; --gray-2: #9aa8b5; --up: #f08c90; --down: #5bc2f2;
+    --gray: #4a5866; --track: #26323f; --gray-2: #9aa8b5; --up: #f08c90; --down: #5bc2f2;
     --shadow: none;
   }
   * { box-sizing: border-box; }
@@ -61,9 +61,8 @@
   .hero-left .pct-big.up { color: var(--up); } .hero-left .pct-big.down { color: var(--down); }
   .hero-left .pct-big small { font-size: 13px; font-weight: 600; color: var(--muted); margin-left: 4px; }
   .seg { width: 150px; height: auto; display: block; margin: 14px 0 0; }
-  .seg .s-val { font-size: 19px; font-weight: 800; fill: var(--text); }
-  .seg .s-lbl { font-size: 8.5px; fill: var(--muted); }
-  .seg .s-edge { font-size: 7px; fill: var(--muted); }
+  .seg .s-val { font-size: 20px; font-weight: 800; fill: var(--text); }
+  .seg .s-lbl { font-size: 8px; fill: var(--muted); }
   .seg-cap { font-size: 12px; color: var(--muted); margin-top: 6px; }
   .legend { display: flex; gap: 16px; justify-content: flex-end; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
   .legend span { display: inline-flex; align-items: center; gap: 6px; }
@@ -112,7 +111,7 @@
   .stats .t { color: var(--muted); font-size: 11px; }
   .up { color: var(--up); } .down { color: var(--down); }
 
-  .humps svg { width: 100%; height: auto; display: block; }
+  .histwrap { position: relative; height: 240px; }
   .humps .lbl { font-size: 11px; fill: var(--muted); }
   .humps .pct { font-size: 12px; font-weight: 700; fill: var(--text); }
   ul.alerts { list-style: none; margin: 0; padding: 0; }
@@ -169,8 +168,8 @@
 
   <section class="card humps">
     <p class="card-title">최근 일별 변동폭</p>
-    <p class="card-sub">하루 최고와 최저의 차이 · 봉우리가 높을수록 많이 움직인 날</p>
-    <div id="history"></div>
+    <p class="card-sub">하루 최고와 최저의 차이(%) · 막대가 높을수록 많이 움직인 날 · 점선은 평균</p>
+    <div id="history"><div class="histwrap"><canvas id="histChart"></canvas></div></div>
   </section>
 
   <section class="card">
@@ -277,22 +276,16 @@ function render() {
   renderHistory(current, c);
 }
 
-// 칸으로 나뉜 도넛 게이지 (값/100)
+// 원판 게이지 (회색 바탕 + 파란 호, 둥근 끝)
 function segDonut(frac, label, valText) {
   const f = Math.max(0, Math.min(1, frac));
-  const N = 24, on = Math.round(f * N), cx = 60, cy = 60, r1 = 36, r2 = 50, gap = 0.035;
-  let segs = "";
-  for (let i = 0; i < N; i++) {
-    const a0 = (i / N) * 2 * Math.PI - Math.PI / 2 + gap, a1 = ((i + 1) / N) * 2 * Math.PI - Math.PI / 2 - gap;
-    const P = (r, a) => `${(cx + Math.cos(a) * r).toFixed(2)},${(cy + Math.sin(a) * r).toFixed(2)}`;
-    segs += `<path d="M${P(r2, a0)} A${r2},${r2} 0 0 1 ${P(r2, a1)} L${P(r1, a1)} A${r1},${r1} 0 0 0 ${P(r1, a0)} Z"
-      fill="${i < on ? "var(--accent)" : "var(--line)"}"/>`;
-  }
-  return `<svg class="seg" viewBox="0 0 120 124" role="img" aria-label="${label} ${valText}">
-    <text x="56" y="7" text-anchor="end" class="s-edge">100</text><text x="64" y="7" class="s-edge">0</text>
-    <g transform="translate(0,4)">${segs}
-    <text x="60" y="64" text-anchor="middle" class="s-val">${valText}</text>
-    <text x="60" y="77" text-anchor="middle" class="s-lbl">${label}</text></g>
+  const R = 44, C = 2 * Math.PI * R, len = f > 0 ? Math.max(C * f, 0.01) : 0;
+  return `<svg class="seg" viewBox="0 0 120 120" role="img" aria-label="${label} ${valText}">
+    <circle cx="60" cy="60" r="${R}" fill="none" stroke="var(--track)" stroke-width="16"/>
+    ${len ? `<circle cx="60" cy="60" r="${R}" fill="none" stroke="var(--accent)" stroke-width="16" stroke-linecap="round"
+      stroke-dasharray="${len.toFixed(2)} ${C.toFixed(2)}" transform="rotate(-90 60 60)"/>` : ""}
+    <text x="60" y="${label ? 64 : 68}" text-anchor="middle" class="s-val"${valText.length > 4 ? ' style="font-size:15px"' : ""}>${valText}</text>
+    ${label ? `<text x="60" y="78" text-anchor="middle" class="s-lbl">${label}</text>` : ""}
   </svg>`;
 }
 
@@ -311,18 +304,18 @@ function renderSummary(cur, c) {
     ${chg}
     <div><span class="price" id="priceNow">${won(cur, c.last)}</span>${cur === "JPY" ? '<span class="seg-cap"> (100엔)</span>' : ""}</div>
     ${pos <= 0.1 && span > 0 ? '<div><span class="near">지금 오늘 최저가 근처</span></div>' : ""}
-    ${segDonut(pos, "오늘 범위 위치", `${Math.round(pos * 100)}/100`)}`;
+    ${segDonut(pos, "오늘 범위 위치", `${Math.round(pos * 100)}%`)}`;
 
   const p120 = c.range120 ? c.range120.percentile : null;
-  const g120 = p120 == null ? "" : `<div>${segDonut(p120, "최근 120일 위치", `${Math.round(p120 * 100)}/100`)}
+  const g120 = p120 == null ? "" : `<div>${segDonut(p120, "최근 120일 위치", `${Math.round(p120 * 100)}%`)}
       <span class="tag">120일 위치</span>
       <div class="g-desc">낮을수록 싼 편<small>${won(cur, c.range120.low)} ~ ${won(cur, c.range120.high)}</small></div></div>`;
-  const gPrev = !c.prev_close ? "" : `<div>${segDonut(Math.min(Math.abs(d), 1), "전일 대비 (%)", (d >= 0 ? "+" : "") + d.toFixed(2))}
+  const gPrev = !c.prev_close ? "" : `<div>${segDonut(Math.min(Math.abs(d), 1), "전일 대비", (d >= 0 ? "+" : "") + d.toFixed(2) + "%")}
       <span class="tag ${d >= 0 ? "gray" : ""}">전일 대비</span>
       <div class="g-desc">${d >= 0 ? "어제보다 비쌈" : "어제보다 쌈"}<small>전일 ${won(cur, c.prev_close)}</small></div></div>`;
   document.getElementById("gauges2").innerHTML = `
     <p class="card-title">위치 게이지</p>
-    <p class="card-sub">칸이 적을수록 싼 편 · 오늘 범위 ${won(cur, c.low)} ~ ${won(cur, c.high)}</p>
+    <p class="card-sub">파란 부분이 적을수록 싼 편 · 오늘 범위 ${won(cur, c.low)} ~ ${won(cur, c.high)}</p>
     <div class="gauge-pair">${g120}${gPrev}</div>`;
 }
 
@@ -446,31 +439,60 @@ function renderAlerts(cur, c) {
     : '<div class="empty">오늘은 아직 최저가 알림이 없습니다.</div>';
 }
 
-// 일별 변동폭 봉우리 (최근 6일 + 오늘)
+// 일별 변동폭 막대 그래프 (최근 N일 + 오늘)
+let histChart = null;
 function renderHistory(cur, c) {
-  const W = Math.max(300, Math.round(document.getElementById("history").clientWidth || 700));
-  const days = (c.history || []).slice(W < 520 ? -4 : -6).map((d) => ({ date: d.date, low: d.low, high: d.high, today: false }));
+  const box = document.getElementById("history");
+  const narrow = box.clientWidth < 520;
+  const days = (c.history || []).slice(narrow ? -6 : -13).map((d) => ({ date: d.date, low: d.low, high: d.high, today: false }));
   if (c.points && c.points.length) days.push({ date: c.date, low: c.low, high: c.high, today: true });
-  if (days.length < 2) {
-    document.getElementById("history").innerHTML = '<div class="empty">하루가 지나면 기록이 쌓입니다.</div>';
+  if (histChart) { histChart.destroy(); histChart = null; }
+  if (days.length < 2 || !window.Chart) {
+    box.innerHTML = '<div class="empty">하루가 지나면 기록이 쌓입니다.</div>';
     return;
   }
-  const H = 230, base = 190, top = 40;
-  const pcts = days.map((d) => ((d.high - d.low) / d.low) * 100);
-  const maxP = Math.max(...pcts, 0.2);
-  const step = W / (days.length + 1), w = step * 0.95;
-  let paths = "", labels = "";
-  days.forEach((d, i) => {
-    const x = step * (i + 1), peak = base - Math.max(8, (pcts[i] / maxP) * (base - top));
-    const color = d.today ? "var(--accent)" : i % 2 ? "var(--accent-2)" : "var(--gray)";
-    paths += `<path d="M${x - w},${base} C${x - w * 0.45},${base} ${x - w * 0.38},${peak} ${x},${peak} C${x + w * 0.38},${peak} ${x + w * 0.45},${base} ${x + w},${base} Z"
-      fill="${color}" fill-opacity="${d.today ? 0.9 : 0.75}"/>`;
-    labels += `<text x="${x}" y="${peak - 8}" text-anchor="middle" class="pct">${pcts[i].toFixed(2)}%</text>
-      <text x="${x}" y="${base + 20}" text-anchor="middle" class="lbl">${d.today ? "오늘" : d.date.slice(5).replace("-", "/")}</text>`;
+  if (!document.getElementById("histChart")) box.innerHTML = '<div class="histwrap"><canvas id="histChart"></canvas></div>';
+  const pcts = days.map((d) => +(((d.high - d.low) / d.low) * 100).toFixed(2));
+  const avg = pcts.slice(0, -1).reduce((a, b) => a + b, 0) / Math.max(1, pcts.length - 1);
+  const accent = css("--accent"), accent2 = css("--accent-2"), grid = css("--line"), muted = css("--muted"), text = css("--text");
+  const valueLabels = {
+    id: "valueLabels",
+    afterDatasetsDraw(ch) {
+      const { ctx } = ch, meta = ch.getDatasetMeta(0);
+      ctx.save();
+      ctx.font = "700 11px -apple-system, 'Noto Sans KR', sans-serif";
+      ctx.fillStyle = text; ctx.textAlign = "center"; ctx.textBaseline = "bottom";
+      meta.data.forEach((el, i) => ctx.fillText(pcts[i].toFixed(2) + "%", el.x, el.y - 4));
+      ctx.restore();
+    },
+  };
+  histChart = new Chart(document.getElementById("histChart"), {
+    type: "bar",
+    data: {
+      labels: days.map((d) => (d.today ? "오늘" : d.date.slice(5).replace("-", "/"))),
+      datasets: [{
+        label: "변동폭", data: pcts, borderRadius: 8, borderSkipped: false, maxBarThickness: 38,
+        backgroundColor: days.map((d) => (d.today ? accent : accent2)),
+      }, {
+        type: "line", label: "평균", data: pcts.map(() => +avg.toFixed(2)), borderColor: muted, borderWidth: 1.5,
+        borderDash: [5, 4], pointRadius: 0, fill: false,
+      }],
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false, animation: false,
+      layout: { padding: { top: 18 } },
+      scales: {
+        x: { grid: { display: false }, border: { color: grid }, ticks: { color: muted } },
+        y: { beginAtZero: true, grid: { color: grid }, border: { display: false },
+             ticks: { color: muted, maxTicksLimit: 5, callback: (v) => v.toFixed(1) + "%" } },
+      },
+      plugins: {
+        legend: { display: false },
+        tooltip: { callbacks: { label: (it) => ` ${it.dataset.label} ${it.parsed.y.toFixed(2)}%` } },
+      },
+    },
+    plugins: [valueLabels],
   });
-  document.getElementById("history").innerHTML =
-    `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="최근 일별 변동폭">
-       <line x1="0" y1="${base}" x2="${W}" y2="${base}" stroke="var(--line)"/>${paths}${labels}</svg>`;
 }
 
 // ---------- 실시간 (Cloudflare Worker) ----------
