@@ -53,7 +53,7 @@ KST = dt.timezone(dt.timedelta(hours=9))
 
 _lock = threading.Lock()
 _state = {"fx": b"{}", "rates": b"{}", "ok": False, "last_error": None, "last_poll": 0,
-          "daily": {}, "quotes": {}, "plan": None, "plan_error": None}
+          "daily": {}, "quotes": {}, "prev": {}, "plan": None, "plan_error": None}
 _fails: dict[str, list[float]] = {}   # IP별 비밀번호 실패 시각 (무차별 대입 방지)
 MAX_FAILS, LOCK_SEC = 8, 900
 _plan_lock = threading.Lock()   # 계획 계산·기록 저장은 한 번에 하나씩
@@ -198,9 +198,18 @@ def _leftover_cmd(text: str) -> str:
         amount = float(parts[1].replace(",", "").replace("엔", ""))
     except (IndexError, ValueError):
         return extras.LEFTOVER_HELP
+    return set_leftover(amount)
+
+
+def set_leftover(amount: float) -> str:
     if amount <= 0:
         _mutate_state(lambda st: st.pop("leftover", None))
         return "남은 엔화 기록을 지웠습니다."
+    _mutate_state(lambda st: st.__setitem__("leftover", {"amount": amount}))
+    return leftover_advice(amount)
+
+
+def leftover_advice(amount: float) -> str:
     plan = refresh_plan()
     rate = _current().get("JPY")
     if not rate:
@@ -214,7 +223,6 @@ def _leftover_cmd(text: str) -> str:
     next_trip = next((g["goal"] for g in (plan or {}).get("goals", [])
                       if g["currency"] == "JPY" and g["type"] == "travel" and g["deadline"]
                       and dt.date.fromisoformat(g["deadline"]) > today), None)
-    _mutate_state(lambda st: st.__setitem__("leftover", {"amount": amount}))
     return extras.leftover_advice(amount, rate, _avg_rates().get("JPY"), pct, next_trip)
 
 
@@ -228,6 +236,26 @@ def _report_cmd(text: str) -> str:
     with _lock:
         daily = dict(_state["daily"])
     return extras.monthly_report(ledger.load_purchases(), daily, month)
+
+
+def page_extras(month: str | None) -> dict:
+    """/plan 페이지의 '생활 도구' 영역에 필요한 값."""
+    with _lock:
+        daily, prev = dict(_state["daily"]), dict(_state["prev"])
+    st = ledger.load_state()
+    ps = ledger.load_purchases()
+    this_month = dt.datetime.now(KST).date().isoformat()[:7]
+    months = sorted({p.date.isoformat()[:7] for p in ps} | {this_month}, reverse=True)
+    month = month if month in months else this_month
+    cfg = _cfg()
+    lo = st.get("leftover")
+    return {
+        "current": _current(), "avg": _avg_rates(), "prev": prev,
+        "alerts": st.get("alerts", []), "telegram": telegram.enabled(),
+        "move_pct": cfg.move_alert_pct if cfg else 1.0,
+        "month": month, "months": months, "report": extras.monthly_stats(ps, daily, month),
+        "leftover": lo, "leftover_advice": leftover_advice(lo["amount"]) if lo and lo.get("amount") else None,
+    }
 
 
 def _send_prompts(cur: str, price: float, reason: str) -> int:
@@ -364,8 +392,9 @@ def poll_loop() -> None:
                 return q
 
             data, msgs = intraday.update(CURRENCIES, daily, snap_fn=snap)
+            prev = {c: v.get("prev_close") for c, v in data.get("currencies", {}).items()}
             with _lock:
-                _state.update(daily=daily, quotes=dict(quotes))
+                _state.update(daily=daily, quotes=dict(quotes), prev=prev)
             for m in msgs:
                 print(m, flush=True)
                 try:
@@ -451,7 +480,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):  # noqa: N802
         path = self.path.split("?")[0]
-        if path != "/plan/record":
+        if path not in ("/plan/record", "/plan/alert", "/plan/leftover"):
             return self._send(404, b'{"error":"not found"}')
         if not self._authed():
             return
@@ -461,6 +490,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(403, b'{"error":"origin"}')
         n = int(self.headers.get("Content-Length", "0") or 0)
         form = urllib.parse.parse_qs(self.rfile.read(min(n, 4096)).decode())
+        if path != "/plan/record":
+            return self._redirect(self._tool_post(path, form), "#tools")
         cfg = _cfg()
         try:
             msg = "예산 설정이 없습니다." if not cfg else None
@@ -471,10 +502,26 @@ class Handler(BaseHTTPRequestHandler):
         except (KeyError, ValueError):
             msg = "금액과 환율을 숫자로 입력하세요."
         refresh_plan()
+        self._redirect(msg)
+
+    def _redirect(self, msg: str, anchor: str = ""):
         self.send_response(303)
-        self.send_header("Location", "/plan?msg=" + urllib.parse.quote(msg))
+        self.send_header("Location", "/plan?msg=" + urllib.parse.quote(msg) + anchor)
         self.send_header("Content-Length", "0")
         self.end_headers()
+
+    def _tool_post(self, path: str, form: dict) -> str:
+        f = {k: v[0] for k, v in form.items()}
+        try:
+            if path == "/plan/leftover":
+                return set_leftover(float(f.get("amount", "0").replace(",", "") or 0)).splitlines()[0]
+            if f.get("action") == "del":
+                cmd = f"/alert del {int(f['idx'])}"
+            else:
+                cmd = f"/alert {f['cur']} {f['rate']}"
+            return _mutate_state(lambda st: _alert_cmd(st, cmd)).splitlines()[0]
+        except (KeyError, ValueError):
+            return "입력값을 확인하세요."
 
     def do_GET(self):  # noqa: N802
         path = self.path.split("?")[0]
@@ -487,7 +534,12 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/plan.json":
                 return self._send(200, json.dumps(plan, ensure_ascii=False).encode())
             q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
-            html = plan_page.render(plan, _cfg(), st["plan_error"], q.get("msg", [""])[0])
+            try:
+                ext = page_extras(q.get("month", [None])[0])
+            except Exception as e:  # noqa: BLE001 - 도구 영역이 실패해도 계획은 보여줌
+                print(f"[page] 도구 영역 실패: {e}", flush=True)
+                ext = None
+            html = plan_page.render(plan, _cfg(), st["plan_error"], q.get("msg", [""])[0], ext)
             return self._send(200, html.encode(), "text/html; charset=utf-8")
         if path in ("/fx.json", "/data/fx.json"):
             self._send(200, st["fx"])

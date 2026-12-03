@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 import datetime as dt
+import json
 from html import escape
 
+from fxbuyer import extras
 from fxbuyer.rates import fmt
 
 KST = dt.timezone(dt.timedelta(hours=9))
@@ -58,6 +60,35 @@ th { color:var(--muted); font-weight:600; }
 .msg { background:var(--accent-soft); border-radius:12px; padding:10px 14px; margin-bottom:16px; font-size:14px; }
 .empty { color:var(--muted); text-align:center; padding:18px 0; }
 @media (max-width:640px) { form { grid-template-columns:1fr 1fr; } form button { grid-column:span 2; } }
+.jump { display:flex; flex-wrap:wrap; justify-content:center; gap:6px; margin:-6px 0 18px; }
+.jump a { font-size:13px; font-weight:700; color:var(--text); text-decoration:none; background:var(--card);
+          border:1px solid var(--line); border-radius:999px; padding:6px 12px; }
+.jump a:hover { border-color:var(--accent); color:var(--accent); }
+.section-h { font-size:18px; font-weight:800; margin:26px 0 10px; }
+.tools { display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:16px; }
+.tools .card { margin:0; scroll-margin-top:12px; }
+.tools .wide { grid-column:1 / -1; }
+.tools form, form.row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+.tools form input { flex:1 1 120px; width:auto; }
+.tools form select { flex:0 0 auto; width:auto; }
+.calc-out { margin-top:12px; font-size:14px; line-height:1.7; min-height:3.4em; }
+.calc-out b { font-size:22px; font-weight:800; font-variant-numeric:tabular-nums; }
+.list { list-style:none; padding:0; margin:0 0 12px; }
+.list li { display:flex; justify-content:space-between; align-items:center; padding:7px 0; border-bottom:1px dashed var(--line); font-size:14px; }
+.list form { display:inline; }
+button.ghost { background:transparent; color:var(--muted); border:1px solid var(--line); padding:4px 10px; font-size:12px; }
+.move { display:grid; gap:12px; }
+.move-row { display:grid; grid-template-columns:44px 1fr auto; gap:10px; align-items:center; font-size:14px; }
+.meter { position:relative; height:10px; background:var(--track); border-radius:99px; }
+.meter i { position:absolute; top:0; height:100%; border-radius:99px; }
+.meter .mid { position:absolute; left:50%; top:-3px; width:2px; height:16px; background:var(--muted); }
+.meter .th { position:absolute; top:-3px; width:1px; height:16px; background:var(--line); border-left:1px dashed var(--muted); }
+.up { color:var(--up); } .down { color:var(--down); }
+.save { font-size:24px; font-weight:800; font-variant-numeric:tabular-nums; }
+.advice { white-space:pre-line; font-size:14px; background:var(--accent-soft); border-radius:12px; padding:12px 14px; margin-top:12px; }
+.scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+.scroll table { min-width:560px; }
+.note { font-size:12px; color:var(--muted); margin-top:8px; }
 """
 
 
@@ -103,7 +134,117 @@ def _goal_card(g: dict) -> str:
     </section>"""
 
 
-def render(plan: dict | None, cfg, error: str | None, msg: str) -> str:
+JUMP = [("plan", "📋 계획"), ("calc", "🧮 계산기"), ("alerts", "🎯 목표 알림"), ("move", "⚡ 오늘 변동"),
+        ("report", "📊 월간 리포트"), ("leftover", "🧳 남은 엔화"), ("record", "📝 기록")]
+CUR_KO = {"USD": "달러", "JPY": "엔"}
+
+
+def _calc_card(x: dict) -> str:
+    data = json.dumps({"rates": x["current"], "avg": x["avg"]}).replace("</", "<\\/")
+    return f"""<section class="card" id="calc"><p class="card-title">🧮 환율 계산기</p>
+      <p class="card-sub">여행 중 가격표나 주식 금액을 바로 원화로. 지금 환율과 내가 산 평균가로 계산해요.</p>
+      <form onsubmit="return false"><input id="calc-amt" inputmode="decimal" placeholder="예: 3500" autocomplete="off">
+        <select id="calc-cur"><option value="JPY">엔</option><option value="USD">달러</option><option value="KRW">원</option></select></form>
+      <div class="calc-out" id="calc-out"><span class="small">금액을 입력하세요</span></div>
+      <script>(function(){{var D={data};var a=document.getElementById("calc-amt"),c=document.getElementById("calc-cur"),o=document.getElementById("calc-out");
+      function n(v,d){{return v.toLocaleString("ko-KR",{{maximumFractionDigits:d,minimumFractionDigits:d}});}}
+      function rt(k,r){{return k==="JPY"?n(r*100,2)+"원/100엔":n(r,2)+"원/달러";}}
+      function go(){{var v=parseFloat((a.value||"").replace(/,/g,""));var k=c.value;if(!(v>0)){{o.innerHTML='<span class="small">금액을 입력하세요</span>';return;}}
+        if(k==="KRW"){{var h="";["USD","JPY"].forEach(function(x){{var r=D.rates[x];if(r)h+='<div><b>'+(x==="USD"?n(v/r,2)+" 달러":n(v/r,0)+" 엔")+'</b> <span class="small">지금 '+rt(x,r)+'</span></div>';}});o.innerHTML=h;return;}}
+        var r=D.rates[k];if(!r){{o.textContent="아직 환율을 받는 중입니다.";return;}}
+        var h='<div><b>'+n(v*r,0)+'원</b> <span class="small">지금 '+rt(k,r)+'</span></div>';
+        if(D.avg[k])h+='<div class="small">내가 산 평균가 '+rt(k,D.avg[k])+' 기준 '+n(v*D.avg[k],0)+'원</div>';o.innerHTML=h;}}
+      a.addEventListener("input",go);c.addEventListener("change",go);}})();</script></section>"""
+
+
+def _alerts_card(x: dict) -> str:
+    items = "".join(
+        f'<li><span>{escape(a["cur"])} <b>{escape(fmt(a["cur"], a["rate"]))}</b> {"이하로 내려가면" if a["op"] == "<=" else "이상으로 오르면"}</span>'
+        f'<form method="post" action="/plan/alert"><input type="hidden" name="action" value="del">'
+        f'<input type="hidden" name="idx" value="{i}"><button class="ghost">삭제</button></form></li>'
+        for i, a in enumerate(x["alerts"], 1))
+    cur = x["current"]
+    ph = lambda c: (f'{cur[c] * (100 if c == "JPY" else 1):,.0f}' if cur.get(c) else "")  # noqa: E731
+    warn = "" if x["telegram"] else '<div class="note">⚠️ 텔레그램이 아직 연결되지 않아 알림이 가지 않습니다.</div>'
+    return f"""<section class="card" id="alerts"><p class="card-title">🎯 목표 환율 알림</p>
+      <p class="card-sub">이 가격이 되면 텔레그램으로 한 번 알려드려요. 엔화는 100엔 기준으로 입력.</p>
+      {f'<ul class="list">{items}</ul>' if items else '<div class="empty" style="padding:6px 0 14px">설정된 알림이 없습니다.</div>'}
+      <form method="post" action="/plan/alert"><input type="hidden" name="action" value="add">
+        <select name="cur"><option value="JPY">엔화</option><option value="USD">달러</option></select>
+        <input name="rate" inputmode="decimal" required placeholder="예: {ph('JPY') or '900'} (지금)">
+        <button>추가</button></form>{warn}</section>"""
+
+
+def _move_card(x: dict) -> str:
+    pct = x["move_pct"] or 1.0
+    span = pct * 2
+    rows = ""
+    for c in ("USD", "JPY"):
+        p, prev = x["current"].get(c), x["prev"].get(c)
+        if not p or not prev:
+            rows += f'<div class="move-row"><b>{c}</b><span class="small">전일 환율을 받는 중</span><span></span></div>'
+            continue
+        chg = (p / prev - 1) * 100
+        w = min(abs(chg), span) / span * 50
+        left = 50 if chg >= 0 else 50 - w
+        color = "var(--up)" if chg >= 0 else "var(--down)"
+        th = "".join(f'<span class="th" style="left:{50 + d * pct / span * 50:.1f}%"></span>' for d in (-1, 1))
+        rows += (f'<div class="move-row"><b>{c}</b><div class="meter">{th}<span class="mid"></span>'
+                 f'<i style="left:{left:.1f}%;width:{w:.1f}%;background:{color}"></i></div>'
+                 f'<span class="{"up" if chg >= 0 else "down"}"><b>{chg:+.2f}%</b></span></div>'
+                 f'<div class="small" style="margin:-6px 0 0 54px">지금 {escape(fmt(c, p))} · 전일 {escape(fmt(c, prev))}</div>')
+    return f"""<section class="card" id="move"><p class="card-title">⚡ 오늘 변동</p>
+      <p class="card-sub">전일 대비 ±{pct:g}%(점선)를 넘을 때마다 뉴스 요약과 함께 텔레그램 알림</p>
+      <div class="move">{rows}</div>
+      <div class="note">급등 땐 계획 금액만 나눠서, 급락 땐 오늘 최저가 신호를 기다려 보세요.</div></section>"""
+
+
+def _report_card(x: dict) -> str:
+    r = x["report"]
+    opts = "".join(f'<option value="{m}"{" selected" if m == x["month"] else ""}>{m}</option>' for m in x["months"])
+    sel = (f'<form method="get" action="/plan#report" class="row"><select name="month" onchange="this.form.submit()">{opts}</select>'
+           '<noscript><button>보기</button></noscript></form>')
+    if not r["items"]:
+        body = '<div class="empty">이 달에는 환전 기록이 없습니다.</div>'
+    else:
+        trs = ""
+        for it in r["items"]:
+            c = it["cur"]
+            fx = f'{it["foreign"]:,.2f} USD' if c == "USD" else f'{it["foreign"]:,.0f}엔'
+            cmp1 = escape(extras.won(it["save_first"])) if it["first"] is not None else "-"
+            cmp2 = escape(extras.won(it["save_mean"])) if it["mean"] is not None else "-"
+            trs += (f'<tr><td>{c}</td><td>{it["count"]}번</td><td>{it["krw"]:,.0f}원 → {fx}</td>'
+                    f'<td>{escape(fmt(c, it["avg"]))}</td><td>{cmp1}</td><td>{cmp2}</td></tr>')
+        has = any(it["first"] is not None for it in r["items"])
+        total = (f'<div class="small">1일에 한 번에 샀을 때보다</div><div class="save">{escape(extras.won(r["save_first"]))}</div>'
+                 f'<div class="small" style="margin-bottom:12px">그달 평균 환율 대비 {escape(extras.won(r["save_mean"]))}</div>') if has else ""
+        body = (total + '<div class="scroll"><table><tr><th>통화</th><th>횟수</th><th>환전</th><th>내 평균</th>'
+                f'<th>1일 대비</th><th>월평균 대비</th></tr>{trs}</table></div>')
+    return f"""<section class="card wide" id="report"><p class="card-title">📊 월간 절약 리포트</p>
+      <p class="card-sub">나눠 사서 얼마나 아꼈는지. 매달 1일 09시에 지난달 결과가 텔레그램으로도 옵니다.</p>
+      {sel}<div style="margin-top:12px">{body}</div></section>"""
+
+
+def _leftover_card(x: dict) -> str:
+    lo = x.get("leftover") or {}
+    amt = f'{lo["amount"]:.0f}' if lo.get("amount") else ""
+    adv = f'<div class="advice">{escape(x["leftover_advice"])}</div>' if x.get("leftover_advice") else ""
+    clear = ('<form method="post" action="/plan/leftover" style="margin-top:8px"><input type="hidden" name="amount" value="0">'
+             '<button class="ghost">다 썼어요 (지우기)</button></form>') if amt else ""
+    return f"""<section class="card" id="leftover"><p class="card-title">🧳 여행 후 남은 엔화</p>
+      <p class="card-sub">보관할지 원화로 되팔지 알려드리고, 엔화가 비쌀 때(최근 120일 상위 20%) 주 1회 알림을 보내요.</p>
+      <form method="post" action="/plan/leftover"><input name="amount" inputmode="numeric" required placeholder="남은 엔화 예: 30000" value="{amt}">
+        <button>판단 받기</button></form>{adv}{clear}</section>"""
+
+
+def _tools(x: dict | None) -> str:
+    if not x:
+        return ""
+    return ('<h2 class="section-h" id="tools">생활 도구</h2><div class="tools">'
+            + _calc_card(x) + _alerts_card(x) + _move_card(x) + _leftover_card(x) + _report_card(x) + "</div>")
+
+
+def render(plan: dict | None, cfg, error: str | None, msg: str, ext: dict | None = None) -> str:
     head = ('<!doctype html><html lang="ko" data-theme="light"><head><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width, initial-scale=1"><title>내 환전 계획</title>'
             '<script>try{var t=localStorage.getItem("fx-theme2");if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>'
@@ -111,14 +252,16 @@ def render(plan: dict | None, cfg, error: str | None, msg: str) -> str:
     top = ('<header><h1>내 환전 계획</h1><div class="sub">과거 환율 위치 + 뉴스 분석 + 원금 기준</div></header>'
            '<nav class="modes"><div class="pills"><a href="/">📈 실시간 환율</a>'
            '<a class="on" href="/plan" aria-current="page">🧭 반자동 환전</a></div></nav>')
+    top += '<nav class="jump">' + "".join(f'<a href="#{k}">{v}</a>' for k, v in JUMP) + "</nav>"
     if msg:
         top += f'<div class="msg">{escape(msg)}</div>'
     if not plan:
         why = escape(error) if error else "예산 설정(/var/lib/fx-live/config.yaml)이 없거나 아직 환율을 받는 중입니다. 1분 뒤 새로고침하세요."
-        return head + top + f'<section class="card"><div class="empty">{why}</div></section></main></body></html>'
+        return (head + top + f'<section class="card" id="plan"><div class="empty">{why}</div></section>'
+                + _tools(ext) + "</main></body></html>")
 
     upd = dt.datetime.fromtimestamp(plan["updated"], KST).strftime("%m/%d %H:%M")
-    goals = '<div class="goals">' + "".join(_goal_card(g) for g in plan["goals"]) + "</div>"
+    goals = '<div class="goals" id="plan">' + "".join(_goal_card(g) for g in plan["goals"]) + "</div>"
 
     news = ""
     for c, o in plan["outlooks"].items():
@@ -135,7 +278,7 @@ def render(plan: dict | None, cfg, error: str | None, msg: str) -> str:
     rate_hint = ""
     if first:
         rate_hint = f'{first["rate"] * (100 if first["currency"] == "JPY" else 1):.2f}'
-    form = f"""<section class="card"><p class="card-title">환전 기록하기</p>
+    form = f"""<section class="card" id="record" style="margin-top:16px"><p class="card-title">환전 기록하기</p>
       <p class="card-sub">토스에서 환전한 뒤 입력하세요 (텔레그램 알림의 버튼으로도 기록됩니다). 엔화 환율은 100엔 기준으로 써도 됩니다.</p>
       <form method="post" action="/plan/record">
         <label>목표<select name="goal">{opts}</select></label>
@@ -149,6 +292,6 @@ def render(plan: dict | None, cfg, error: str | None, msg: str) -> str:
         f'<td>{fmt(p["currency"], p["rate"])}</td><td>{p["krw"]:,.0f}원</td></tr>'
         for p in reversed(plan["purchases"]))
     table = ('<section class="card"><p class="card-title">환전 기록</p><p class="card-sub">최근 50건</p>'
-             + (f'<table><tr><th>날짜</th><th>목표</th><th>외화</th><th>환율</th><th>원화</th></tr>{rows}</table>'
+             + (f'<div class="scroll"><table><tr><th>날짜</th><th>목표</th><th>외화</th><th>환율</th><th>원화</th></tr>{rows}</table></div>'
                 if rows else '<div class="empty">아직 기록이 없습니다.</div>') + "</section>")
-    return head + top + goals + news_card + form + table + "</main></body></html>"
+    return head + top + goals + news_card + _tools(ext) + form + table + "</main></body></html>"

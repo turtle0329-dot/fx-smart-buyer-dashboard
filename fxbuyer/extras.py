@@ -148,37 +148,47 @@ def prev_month(today: dt.date) -> str:
     return f"{first.year:04d}-{first.month:02d}"
 
 
-def monthly_report(purchases: list[Purchase], daily: dict[str, list[tuple[dt.date, float]]], month: str) -> str:
-    """month='YYYY-MM'. 실제 평균 환율을 '매달 1일에 한 번에 샀을 때'·'그달 평균 환율'과 비교."""
+def monthly_stats(purchases: list[Purchase], daily: dict[str, list[tuple[dt.date, float]]], month: str) -> dict:
+    """month='YYYY-MM'. 통화별 실제 평균 환율과 '1일에 한 번에 샀을 때'·'그달 평균 환율' 대비 절약액."""
     mine = [p for p in purchases if p.date.isoformat()[:7] == month]
-    head = f"📊 {month} 환전 리포트"
-    if not mine:
-        return f"{head}\n이 달에는 환전 기록이 없습니다."
-    lines = [head]
-    total_vs_first = total_vs_avg = 0.0
+    items, t1, t2 = [], 0.0, 0.0
     for cur in sorted({p.currency for p in mine}):
         ps = [p for p in mine if p.currency == cur]
         foreign = sum(p.foreign_amount for p in ps)
         krw = sum(p.krw for p in ps)
-        avg = krw / foreign
         rows = [v for d, v in daily.get(cur, []) if d.isoformat()[:7] == month]
-        lines += ["", f"■ {cur}: {len(ps)}번, {krw:,.0f}원 → {_foreign(cur, foreign)}",
-                  f"  내 평균 {fmt(cur, avg)}"]
+        it = {"cur": cur, "count": len(ps), "krw": krw, "foreign": foreign, "avg": krw / foreign,
+              "first": None, "mean": None, "save_first": None, "save_mean": None}
         if rows:
-            first, mean = rows[0], sum(rows) / len(rows)
-            s1, s2 = foreign * first - krw, foreign * mean - krw
-            total_vs_first += s1
-            total_vs_avg += s2
-            lines.append(f"  매달 1일에 샀다면 {fmt(cur, first)} → {_won(s1)}")
-            lines.append(f"  그달 평균 {fmt(cur, mean)} 대비 → {_won(s2)}")
+            it["first"], it["mean"] = rows[0], sum(rows) / len(rows)
+            it["save_first"], it["save_mean"] = foreign * it["first"] - krw, foreign * it["mean"] - krw
+            t1 += it["save_first"]
+            t2 += it["save_mean"]
+        items.append(it)
+    return {"month": month, "items": items, "save_first": t1, "save_mean": t2}
+
+
+def monthly_report(purchases: list[Purchase], daily: dict[str, list[tuple[dt.date, float]]], month: str) -> str:
+    st = monthly_stats(purchases, daily, month)
+    head = f"📊 {month} 환전 리포트"
+    if not st["items"]:
+        return f"{head}\n이 달에는 환전 기록이 없습니다."
+    lines = [head]
+    for it in st["items"]:
+        cur = it["cur"]
+        lines += ["", f"■ {cur}: {it['count']}번, {it['krw']:,.0f}원 → {_foreign(cur, it['foreign'])}",
+                  f"  내 평균 {fmt(cur, it['avg'])}"]
+        if it["first"] is not None:
+            lines.append(f"  매달 1일에 샀다면 {fmt(cur, it['first'])} → {won(it['save_first'])}")
+            lines.append(f"  그달 평균 {fmt(cur, it['mean'])} 대비 → {won(it['save_mean'])}")
         else:
             lines.append("  (비교할 일별 환율이 없어 절약액은 생략)")
-    if total_vs_first or total_vs_avg:
-        lines += ["", f"합계: 1일 일괄 대비 {_won(total_vs_first)}, 월평균 대비 {_won(total_vs_avg)}"]
+    if any(it["first"] is not None for it in st["items"]):
+        lines += ["", f"합계: 1일 일괄 대비 {won(st['save_first'])}, 월평균 대비 {won(st['save_mean'])}"]
     return "\n".join(lines)
 
 
-def _won(saved: float) -> str:
+def won(saved: float) -> str:
     if abs(saved) < 1:
         return "차이 없음"
     return f"{saved:,.0f}원 아낌 👍" if saved > 0 else f"{-saved:,.0f}원 더 씀"
@@ -231,13 +241,20 @@ LEFTOVER_HELP = ("형식: /leftover <남은 엔화>\n  예) /leftover 30000\n"
 SELL_PERCENTILE = 0.8   # 최근 120일 중 상위 20% 이상 비쌀 때 = 되팔기 좋은 때
 
 
+def _pos(percentile: float) -> str:
+    """0=기간 최저, 1=기간 최고 → '비싼 쪽 상위 10%' / '싼 쪽 하위 20%'."""
+    if percentile >= 0.5:
+        return f"비싼 쪽 상위 {max(1, round((1 - percentile) * 100))}%"
+    return f"싼 쪽 하위 {max(1, round(percentile * 100))}%"
+
+
 def leftover_advice(amount: float, rate: float, avg_rate: float | None, percentile: float,
                     next_trip: str | None) -> str:
     lines = [f"🧳 남은 엔화 {amount:,.0f}엔 = 지금 {amount * rate:,.0f}원 ({fmt('JPY', rate)})"]
     if avg_rate:
         diff = amount * (rate - avg_rate)
         lines.append(f"  살 때 평균 {fmt('JPY', avg_rate)} 대비 {'+' if diff >= 0 else ''}{diff:,.0f}원")
-    lines.append(f"  최근 120일 중 상위 {max(1, (1 - percentile) * 100):.0f}% 위치 (높을수록 되팔기 유리)")
+    lines.append(f"  최근 120일 중 {_pos(percentile)} 위치 (비쌀수록 되팔기 유리)")
     if next_trip:
         lines.append(f"→ 보관 추천: 다음 여행({next_trip})에 그대로 쓰면 환전을 두 번 안 해도 됩니다.")
     elif percentile >= SELL_PERCENTILE:
@@ -258,5 +275,5 @@ def leftover_sell_signal(leftover: dict | None, rate: float, percentile: float, 
     leftover["alerted_week"] = week
     return ("🧳 남은 엔화 되팔기 좋은 때예요\n"
             f"  {leftover['amount']:,.0f}엔 = 지금 {leftover['amount'] * rate:,.0f}원 ({fmt('JPY', rate)})\n"
-            f"  최근 120일 중 상위 {max(1, (1 - percentile) * 100):.0f}%로 비싼 편입니다.\n"
+            f"  최근 120일 중 {_pos(percentile)}로 비싼 편입니다.\n"
             "  토스에서 원화로 바꾸셨으면 /leftover 0")
