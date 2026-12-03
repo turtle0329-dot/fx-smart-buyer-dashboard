@@ -91,7 +91,7 @@
     <h2>최근 일별 기록</h2>
     <div id="history"></div>
   </section>
-  <p class="meta">데이터: 하나은행 고시 매매기준율(네이버 증권). 화면은 15초마다 실시간 확인하고, 하루 기록은 GitHub Actions가 약 10분마다 저장합니다. 토스뱅크 외화통장은 매매기준율을 그대로 적용하므로 거의 같지만, 고시 시점에 따라 몇십 전 차이가 날 수 있습니다.</p>
+  <p class="meta" id="footer">데이터: 하나은행 고시 매매기준율(네이버 증권). 화면은 15초마다 실시간 확인하고, 하루 기록은 GitHub Actions가 약 10분마다 저장합니다. 토스뱅크 외화통장은 매매기준율을 그대로 적용하므로 거의 같지만, 고시 시점에 따라 몇십 전 차이가 날 수 있습니다.</p>
 </main>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
@@ -328,6 +328,8 @@ async function initLive() {
     if (r.ok) { const j = await r.json(); liveUrl = j.url ? j.url.replace(/\/$/, "") : null; liveIsServer = !!j.server; }
   } catch {}
   if (liveUrl) { pollLive(); setInterval(pollLive, 15_000); }
+  if (liveIsServer) document.getElementById("footer").textContent =
+    "데이터: 하나은행 고시 매매기준율(네이버 증권). 서버가 15초마다 확인해 오늘 기록을 쌓습니다. 토스뱅크 외화통장은 매매기준율을 그대로 적용하므로 거의 같지만, 고시 시점에 따라 몇십 전 차이가 날 수 있습니다.";
 }
 
 // 브라우저 알림 (페이지가 열려 있을 때)

@@ -82,8 +82,8 @@ sleep 20
 echo
 echo "================================================"
 curl -fsS "http://127.0.0.1:8787/health" && echo
-echo "실시간 주소: https://$HOST"
-echo "확인:       https://$HOST/rates"
-echo "이 주소를 Claude에게 알려주세요."
+echo "웹페이지:    https://$HOST"
+echo "데이터 확인: https://$HOST/rates"
+echo "이 주소를 Claude에게 알려주세요. (인증서 발급에 1~2분 걸릴 수 있음)"
 echo "텔레그램 알림: sudo nano $ENVF  →  sudo systemctl restart fx-live"
 echo "================================================"

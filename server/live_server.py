@@ -6,12 +6,14 @@
     GET /fx.json  : 웹페이지용 오늘 전체 기록 (GitHub Pages의 data/fx.json과 같은 형식)
     GET /rates    : 최신 고시만 (Cloudflare Worker와 같은 형식)
     GET /health   : 상태 확인
+    GET /         : 웹페이지 (docs/ 폴더를 그대로 제공 → 서버 주소만으로 접속 가능)
 
 실행:  python -m server.live_server   (저장소 루트에서)
 """
 from __future__ import annotations
 
 import json
+import mimetypes
 import os
 import threading
 import time
@@ -28,6 +30,8 @@ PORT = int(os.environ.get("FX_PORT", "8787"))
 ALLOWED_ORIGINS = os.environ.get(
     "FX_ALLOWED_ORIGINS", "https://turtle0329-dot.github.io"
 ).split(",")
+
+DOCS = Path(__file__).resolve().parent.parent / "docs"
 
 # 서버에서는 저장소의 docs/data 대신 별도 파일에 기록
 intraday.OUT = Path(os.environ.get("FX_DATA", "/var/lib/fx-live/fx.json"))
@@ -107,15 +111,29 @@ class Handler(BaseHTTPRequestHandler):
         path = self.path.split("?")[0]
         with _lock:
             st = dict(_state)
-        if path == "/fx.json":
+        if path in ("/fx.json", "/data/fx.json"):
             self._send(200, st["fx"])
         elif path == "/rates":
             self._send(200, st["rates"])
+        elif path == "/data/live.json":  # 서버에서 연 페이지는 같은 서버의 실시간 데이터를 사용
+            proto = self.headers.get("X-Forwarded-Proto", "http")
+            host = self.headers.get("Host", f"{HOST}:{PORT}")
+            self._send(200, json.dumps({"url": f"{proto}://{host}", "server": True}).encode())
         elif path == "/health":
             self._send(200 if st["ok"] else 503, json.dumps(
                 {"ok": st["ok"], "last_poll": st["last_poll"], "error": st["last_error"]}).encode())
         else:
-            self._send(404, b'{"error":"not found"}')
+            self._static(path)
+
+    def _static(self, path: str):
+        rel = "index.html" if path in ("", "/") else path.lstrip("/")
+        f = (DOCS / rel).resolve()
+        if DOCS not in f.parents or not f.is_file() or rel.startswith("data/"):
+            return self._send(404, b'{"error":"not found"}')
+        ctype = mimetypes.guess_type(f.name)[0] or "application/octet-stream"
+        if ctype.startswith("text/") or ctype.endswith("javascript"):
+            ctype += "; charset=utf-8"
+        self._send(200, f.read_bytes(), ctype)
 
     def log_message(self, *args):  # 접속 로그는 생략
         pass
