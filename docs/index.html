@@ -27,7 +27,7 @@
   :root[data-theme="dark"] .switch[aria-checked="true"] .track,
   :root[data-theme="dark"] .sq:not(.gray) i.on { box-shadow: var(--glow-box); }
   :root[data-theme="dark"] .dot.on { box-shadow: 0 0 10px var(--accent); }
-  :root[data-theme="dark"] .hero-left .pct-big.down,
+  :root[data-theme="dark"] .hero-left .pct-small.down,
   :root[data-theme="dark"] .stats .v.down,
   :root[data-theme="dark"] ul.alerts .down { text-shadow: 0 0 10px rgba(91, 194, 242, 0.7); }
   * { box-sizing: border-box; }
@@ -69,9 +69,11 @@
   .hero { display: grid; grid-template-columns: 250px 1fr; gap: 28px; align-items: center; padding: 28px 28px 22px; }
   .hero-left { text-align: left; }
   .hero-left h2 { margin: 0; font-size: 34px; font-weight: 800; letter-spacing: -0.5px; line-height: 1.2; }
-  .hero-left .pct-big { font-size: 24px; font-weight: 700; margin-top: 6px; font-variant-numeric: tabular-nums; }
-  .hero-left .pct-big.up { color: var(--up); } .hero-left .pct-big.down { color: var(--down); }
-  .hero-left .pct-big small { font-size: 13px; font-weight: 600; color: var(--muted); margin-left: 4px; }
+  .hero-left .price-big { margin-top: 6px; }
+  .hero-left .price-big .price { font-size: 26px; color: var(--text); }
+  .hero-left .pct-small { font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .hero-left .pct-small.up { color: var(--up); } .hero-left .pct-small.down { color: var(--down); }
+  .hero-left .pct-small small { font-size: 12px; font-weight: 600; color: var(--muted); margin-left: 4px; }
   .seg { width: 150px; height: auto; display: block; margin: 14px 0 0; }
   .seg .s-val { font-size: 20px; letter-spacing: -0.3px; font-weight: 800; fill: var(--text); }
   .seg .s-lbl { font-size: 8px; fill: var(--muted); }
@@ -140,7 +142,7 @@
   }
   @media (max-width: 480px) {
     .hero-left h2 { font-size: 28px; }
-    .hero-left .pct-big { font-size: 20px; }
+    .hero-left .price-big .price { font-size: 22px; }
     .gauges { gap: 4px; }
     .gauge .g-val { font-size: 22px; }
     .g-desc { font-size: 12px; }
@@ -306,15 +308,15 @@ function renderSummary(cur, c) {
   if (c.prev_close) {
     d = (c.last / c.prev_close - 1) * 100;
     const diff = (c.last - c.prev_close) * unit(cur);
-    chg = `<div class="pct-big ${d >= 0 ? "up" : "down"}">${d >= 0 ? "+" : ""}${d.toFixed(2)}%<small>${d >= 0 ? "▲" : "▼"} ${Math.abs(diff).toFixed(2)}원</small></div>`;
+    chg = `<div class="pct-small ${d >= 0 ? "up" : "down"}">${d >= 0 ? "+" : ""}${d.toFixed(2)}%<small>${d >= 0 ? "▲" : "▼"} ${Math.abs(diff).toFixed(2)}원</small></div>`;
   }
   const span = c.high - c.low;
   const pos = span > 0 ? (c.last - c.low) / span : 0;
   const title = cur === "JPY" ? "엔화 환율" : "달러 환율";
   document.getElementById("summary").innerHTML = `
     <h2>${title}</h2>
+    <div class="price-big"><span class="price" id="priceNow">${won(cur, c.last)}</span>${cur === "JPY" ? '<span class="seg-cap"> (100엔)</span>' : ""}</div>
     ${chg}
-    <div><span class="price" id="priceNow">${won(cur, c.last)}</span>${cur === "JPY" ? '<span class="seg-cap"> (100엔)</span>' : ""}</div>
     ${pos <= 0.1 && span > 0 ? '<div><span class="near">지금 오늘 최저가 근처</span></div>' : ""}
     ${segDonut(pos, "오늘 최저가보다", (c.last - c.low) * unit(cur) < 0.005 ? "최저가" : "+" + num(cur, c.last - c.low) + "원")}
     <div class="seg-cap">파란 부분이 적을수록 오늘 최저가에 가까움</div>`;
