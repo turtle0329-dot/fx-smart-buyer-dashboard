@@ -17,7 +17,19 @@
     --accent: #5bc2f2; --accent-2: #3b8fbf; --accent-soft: #15324a; --band: #1f4f6e;
     --gray: #4a5866; --track: #26323f; --gray-2: #9aa8b5; --up: #f08c90; --down: #5bc2f2;
     --shadow: none;
+    --glow: drop-shadow(0 0 6px rgba(91, 194, 242, 0.65));
+    --glow-box: 0 0 14px rgba(91, 194, 242, 0.55);
   }
+  :root[data-theme="dark"] .band { box-shadow: 0 0 18px rgba(91, 194, 242, 0.7); }
+  :root[data-theme="dark"] .seg .arc { filter: var(--glow); }
+  :root[data-theme="dark"] .pills button[aria-selected="true"],
+  :root[data-theme="dark"] .tag:not(.gray), :root[data-theme="dark"] .near,
+  :root[data-theme="dark"] .switch[aria-checked="true"] .track,
+  :root[data-theme="dark"] .sq:not(.gray) i.on { box-shadow: var(--glow-box); }
+  :root[data-theme="dark"] .dot.on { box-shadow: 0 0 10px var(--accent); }
+  :root[data-theme="dark"] .hero-left .pct-big.down,
+  :root[data-theme="dark"] .stats .v.down,
+  :root[data-theme="dark"] ul.alerts .down { text-shadow: 0 0 10px rgba(91, 194, 242, 0.7); }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--text);
          font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; }
@@ -61,7 +73,7 @@
   .hero-left .pct-big.up { color: var(--up); } .hero-left .pct-big.down { color: var(--down); }
   .hero-left .pct-big small { font-size: 13px; font-weight: 600; color: var(--muted); margin-left: 4px; }
   .seg { width: 150px; height: auto; display: block; margin: 14px 0 0; }
-  .seg .s-val { font-size: 20px; font-weight: 800; fill: var(--text); }
+  .seg .s-val { font-size: 20px; letter-spacing: -0.3px; font-weight: 800; fill: var(--text); }
   .seg .s-lbl { font-size: 8px; fill: var(--muted); }
   .seg-cap { font-size: 12px; color: var(--muted); margin-top: 6px; }
   .legend { display: flex; gap: 16px; justify-content: flex-end; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
@@ -168,7 +180,7 @@
 
   <section class="card humps">
     <p class="card-title">최근 일별 변동폭</p>
-    <p class="card-sub">하루 최고와 최저의 차이(%) · 막대가 높을수록 많이 움직인 날 · 점선은 평균</p>
+    <p class="card-sub">하루 최고와 최저의 차이(%) · 높을수록 많이 움직인 날 · 점선은 평균</p>
     <div id="history"><div class="histwrap"><canvas id="histChart"></canvas></div></div>
   </section>
 
@@ -282,9 +294,9 @@ function segDonut(frac, label, valText) {
   const R = 44, C = 2 * Math.PI * R, len = f > 0 ? Math.max(C * f, 0.01) : 0;
   return `<svg class="seg" viewBox="0 0 120 120" role="img" aria-label="${label} ${valText}">
     <circle cx="60" cy="60" r="${R}" fill="none" stroke="var(--track)" stroke-width="16"/>
-    ${len ? `<circle cx="60" cy="60" r="${R}" fill="none" stroke="var(--accent)" stroke-width="16" stroke-linecap="round"
+    ${len ? `<circle cx="60" cy="60" r="${R}" fill="none" class="arc" stroke="var(--accent)" stroke-width="16" stroke-linecap="round"
       stroke-dasharray="${len.toFixed(2)} ${C.toFixed(2)}" transform="rotate(-90 60 60)"/>` : ""}
-    <text x="60" y="${label ? 64 : 68}" text-anchor="middle" class="s-val"${valText.length > 4 ? ' style="font-size:15px"' : ""}>${valText}</text>
+    <text x="60" y="${label ? 64 : 68}" text-anchor="middle" class="s-val"${valText.length > 7 ? ' style="font-size:13px"' : valText.length > 4 ? ' style="font-size:16px"' : ""}>${valText}</text>
     ${label ? `<text x="60" y="78" text-anchor="middle" class="s-lbl">${label}</text>` : ""}
   </svg>`;
 }
@@ -304,7 +316,8 @@ function renderSummary(cur, c) {
     ${chg}
     <div><span class="price" id="priceNow">${won(cur, c.last)}</span>${cur === "JPY" ? '<span class="seg-cap"> (100엔)</span>' : ""}</div>
     ${pos <= 0.1 && span > 0 ? '<div><span class="near">지금 오늘 최저가 근처</span></div>' : ""}
-    ${segDonut(pos, "오늘 범위 위치", `${Math.round(pos * 100)}%`)}`;
+    ${segDonut(pos, "오늘 최저가보다", (c.last - c.low) * unit(cur) < 0.005 ? "최저가" : "+" + num(cur, c.last - c.low) + "원")}
+    <div class="seg-cap">파란 부분이 적을수록 오늘 최저가에 가까움</div>`;
 
   const p120 = c.range120 ? c.range120.percentile : null;
   const g120 = p120 == null ? "" : `<div>${segDonut(p120, "최근 120일 위치", `${Math.round(p120 * 100)}%`)}
@@ -345,6 +358,21 @@ function renderGlance(cur, c) {
       <div><div class="k">첫 고시</div><div class="v">${num(cur, c.open)}</div><div class="t">${hm(c.points[0][0])}</div></div>
     </div>`;
 }
+
+// 다크 모드에서 하늘색 선이 은은하게 빛나도록
+const glowPlugin = {
+  id: "glow",
+  beforeDatasetDraw(ch, args) {
+    if (document.documentElement.dataset.theme !== "dark") return;
+    const ctx = ch.ctx;
+    ctx.save();
+    ctx.shadowColor = "rgba(91, 194, 242, 0.85)";
+    ctx.shadowBlur = args.index === 0 ? 14 : 6;
+  },
+  afterDatasetDraw(ch) {
+    if (document.documentElement.dataset.theme === "dark") ch.ctx.restore();
+  },
+};
 
 // 최고/최저에 말풍선 라벨
 const bubbleLabels = {
@@ -426,7 +454,7 @@ function renderChart(cur, c) {
         tooltip: { callbacks: { title: (it) => hm(it[0].parsed.x) + " 고시", label: (it) => ` ${it.dataset.label} ${it.parsed.y.toFixed(2)}원` } },
       },
     },
-    plugins: [bubbleLabels],
+    plugins: [glowPlugin, bubbleLabels],
   };
   if (chart) chart.destroy();
   chart = new Chart(document.getElementById("chart"), cfg);
@@ -439,12 +467,12 @@ function renderAlerts(cur, c) {
     : '<div class="empty">오늘은 아직 최저가 알림이 없습니다.</div>';
 }
 
-// 일별 변동폭 막대 그래프 (최근 N일 + 오늘)
+// 일별 변동폭 선 그래프 (최근 N일 + 오늘)
 let histChart = null;
 function renderHistory(cur, c) {
   const box = document.getElementById("history");
   const narrow = box.clientWidth < 520;
-  const days = (c.history || []).slice(narrow ? -6 : -13).map((d) => ({ date: d.date, low: d.low, high: d.high, today: false }));
+  const days = (c.history || []).slice(narrow ? -13 : -29).map((d) => ({ date: d.date, low: d.low, high: d.high, today: false }));
   if (c.points && c.points.length) days.push({ date: c.date, low: c.low, high: c.high, today: true });
   if (histChart) { histChart.destroy(); histChart = null; }
   if (days.length < 2 || !window.Chart) {
@@ -453,45 +481,44 @@ function renderHistory(cur, c) {
   }
   if (!document.getElementById("histChart")) box.innerHTML = '<div class="histwrap"><canvas id="histChart"></canvas></div>';
   const pcts = days.map((d) => +(((d.high - d.low) / d.low) * 100).toFixed(2));
-  const avg = pcts.slice(0, -1).reduce((a, b) => a + b, 0) / Math.max(1, pcts.length - 1);
-  const accent = css("--accent"), accent2 = css("--accent-2"), grid = css("--line"), muted = css("--muted"), text = css("--text");
-  const valueLabels = {
-    id: "valueLabels",
-    afterDatasetsDraw(ch) {
-      const { ctx } = ch, meta = ch.getDatasetMeta(0);
-      ctx.save();
-      ctx.font = "700 11px -apple-system, 'Noto Sans KR', sans-serif";
-      ctx.fillStyle = text; ctx.textAlign = "center"; ctx.textBaseline = "bottom";
-      meta.data.forEach((el, i) => ctx.fillText(pcts[i].toFixed(2) + "%", el.x, el.y - 4));
-      ctx.restore();
-    },
-  };
+  const avg = pcts.slice(0, -1).reduce((x, y) => x + y, 0) / Math.max(1, pcts.length - 1);
+  const accent = css("--accent"), accent2 = css("--accent-2"), grid = css("--line"), muted = css("--muted"), card = css("--card");
+  let lo = 0, hi = 0;
+  pcts.forEach((v, i) => { if (v < pcts[lo]) lo = i; if (v > pcts[hi]) hi = i; });
+  const last = pcts.length - 1;
+  const marks = [{ index: hi, text: "최대 " + pcts[hi].toFixed(2) + "%", color: css("--gray-2") },
+                 { index: lo, text: "최소 " + pcts[lo].toFixed(2) + "%", color: accent, below: true }];
+  if (last !== hi && last !== lo) marks.push({ index: last, text: "오늘 " + pcts[last].toFixed(2) + "%", color: accent });
+  const many = pcts.length > 16;
   histChart = new Chart(document.getElementById("histChart"), {
-    type: "bar",
+    type: "line",
     data: {
       labels: days.map((d) => (d.today ? "오늘" : d.date.slice(5).replace("-", "/"))),
       datasets: [{
-        label: "변동폭", data: pcts, borderRadius: 8, borderSkipped: false, maxBarThickness: 38,
-        backgroundColor: days.map((d) => (d.today ? accent : accent2)),
+        label: "변동폭", data: pcts, borderColor: accent, borderWidth: 3, tension: 0, fill: false,
+        pointRadius: pcts.map((_, i) => (!many || i % 2 === last % 2 ? 5 : 0)), pointHoverRadius: 6,
+        pointBackgroundColor: card, pointBorderColor: accent, pointBorderWidth: 2,
       }, {
-        type: "line", label: "평균", data: pcts.map(() => +avg.toFixed(2)), borderColor: muted, borderWidth: 1.5,
+        label: "평균", data: pcts.map(() => +avg.toFixed(2)), borderColor: accent2, borderWidth: 1.5,
         borderDash: [5, 4], pointRadius: 0, fill: false,
       }],
     },
     options: {
       responsive: true, maintainAspectRatio: false, animation: false,
-      layout: { padding: { top: 18 } },
+      layout: { padding: { top: 30, right: 10, left: 4, bottom: 4 } },
+      interaction: { mode: "index", intersect: false },
       scales: {
-        x: { grid: { display: false }, border: { color: grid }, ticks: { color: muted } },
-        y: { beginAtZero: true, grid: { color: grid }, border: { display: false },
+        x: { grid: { display: false }, border: { color: muted + "88" }, ticks: { color: muted, autoSkip: true, maxRotation: 0 } },
+        y: { beginAtZero: true, grace: "25%", grid: { color: grid }, border: { display: false },
              ticks: { color: muted, maxTicksLimit: 5, callback: (v) => v.toFixed(1) + "%" } },
       },
       plugins: {
         legend: { display: false },
+        bubbleLabels: { marks },
         tooltip: { callbacks: { label: (it) => ` ${it.dataset.label} ${it.parsed.y.toFixed(2)}%` } },
       },
     },
-    plugins: [valueLabels],
+    plugins: [glowPlugin, bubbleLabels],
   });
 }
 
