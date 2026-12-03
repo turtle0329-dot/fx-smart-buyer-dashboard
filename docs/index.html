@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>오늘의 환율</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #ffffff; --text: #16181d; --muted: #6b7280; --line: #e5e7eb;
+    --accent: #2563eb; --down: #2563eb; --up: #dc2626; --low: #059669; --chip: #eef2ff;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0f1115; --card: #181b21; --text: #e8eaed; --muted: #9aa0a6; --line: #2a2e36;
+      --accent: #60a5fa; --down: #60a5fa; --up: #f87171; --low: #34d399; --chip: #1e2533;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0f1115; --card: #181b21; --text: #e8eaed; --muted: #9aa0a6; --line: #2a2e36;
+    --accent: #60a5fa; --down: #60a5fa; --up: #f87171; --low: #34d399; --chip: #1e2533;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; }
+  main { max-width: 960px; margin: 0 auto; padding: 20px 16px 48px; }
+  header { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; }
+  h1 { font-size: 22px; margin: 0; }
+  .meta { color: var(--muted); font-size: 13px; }
+  button { font: inherit; border: 1px solid var(--line); background: var(--card); color: var(--text);
+           border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+  button.on { border-color: var(--low); color: var(--low); }
+  .tabs { display: flex; gap: 8px; margin: 16px 0 12px; }
+  .tabs button[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px; margin-bottom: 14px; }
+  .price { font-size: 34px; font-weight: 700; letter-spacing: -0.5px; font-variant-numeric: tabular-nums; }
+  .chg { font-size: 15px; font-weight: 600; margin-left: 8px; }
+  .up { color: var(--up); } .down { color: var(--down); }
+  .badge { display: inline-block; margin-top: 6px; padding: 3px 10px; border-radius: 999px;
+           background: var(--chip); color: var(--low); font-weight: 600; font-size: 13px; }
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 14px; }
+  .grid > div { border-top: 1px solid var(--line); padding-top: 8px; }
+  .grid .k { color: var(--muted); font-size: 12px; }
+  .grid .v { font-weight: 600; font-variant-numeric: tabular-nums; }
+  .grid .t { color: var(--muted); font-size: 12px; }
+  .bar { position: relative; height: 8px; border-radius: 4px; margin: 18px 0 4px;
+         background: linear-gradient(90deg, var(--low), var(--line) 50%, var(--up)); }
+  .bar i { position: absolute; top: -4px; width: 4px; height: 16px; border-radius: 2px; background: var(--text); }
+  .barlbl { display: flex; justify-content: space-between; color: var(--muted); font-size: 12px; }
+  .chartwrap { position: relative; height: 300px; }
+  h2 { font-size: 16px; margin: 0 0 10px; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 14px; }
+  th, td { text-align: right; padding: 6px 4px; white-space: nowrap; border-bottom: 1px solid var(--line); }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: var(--muted); font-weight: 500; font-size: 12px; }
+  .empty { color: var(--muted); text-align: center; padding: 40px 0; }
+  ul.alerts { margin: 0; padding-left: 18px; }
+  @media (max-width: 600px) {
+    .grid { grid-template-columns: repeat(2, 1fr); }
+    .price { font-size: 28px; }
+    .chartwrap { height: 240px; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>오늘의 환율</h1>
+      <div class="meta" id="updated">불러오는 중…</div>
+    </div>
+    <button id="notifyBtn" type="button">🔔 최저가 알림 켜기</button>
+  </header>
+
+  <div class="tabs" role="tablist" id="tabs"></div>
+
+  <section class="card" id="summary"></section>
+  <section class="card">
+    <h2>오늘 흐름 (한국시간, 5분 단위)</h2>
+    <div class="chartwrap"><canvas id="chart"></canvas></div>
+  </section>
+  <section class="card">
+    <h2>오늘 최저가 알림 기록</h2>
+    <div id="alerts"></div>
+  </section>
+  <section class="card">
+    <h2>최근 일별 기록</h2>
+    <div id="history"></div>
+  </section>
+  <p class="meta">데이터: Yahoo Finance 5분봉을 GitHub Actions가 약 15분마다 수집합니다. 토스 실제 환율과 조금 다를 수 있습니다.</p>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script>
+const NAMES = { USD: "미국 달러", JPY: "일본 엔 (100엔)" };
+const unit = (cur) => (cur === "JPY" ? 100 : 1);
+const num = (cur, v) => (v * unit(cur)).toLocaleString("ko-KR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const won = (cur, v) => num(cur, v) + "원";
+const hm = (ts) => new Date(ts * 1000).toLocaleTimeString("ko-KR", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", hour12: false });
+const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch {} },
+};
+
+let data = null, chart = null;
+let current = store.get("fx-tab") || "USD";
+const seenAlerts = {};
+
+async function load() {
+  try {
+    const r = await fetch("data/fx.json?t=" + Date.now(), { cache: "no-store" });
+    if (!r.ok) throw new Error(r.status);
+    const next = await r.json();
+    checkNewAlerts(next);
+    data = next;
+    render();
+  } catch (e) {
+    document.getElementById("updated").textContent = "데이터를 불러오지 못했습니다 (" + e.message + ")";
+  }
+}
+
+function checkNewAlerts(next) {
+  for (const [cur, c] of Object.entries(next.currencies || {})) {
+    const key = cur + ":" + c.date;
+    const n = (c.alerts || []).length;
+    if (key in seenAlerts && n > seenAlerts[key] && notifyOn()) {
+      const a = c.alerts[n - 1];
+      try { new Notification(`${cur} 오늘 최저가 갱신`, { body: `${won(cur, a.price)} (${hm(a.ts)})` }); } catch {}
+    }
+    seenAlerts[key] = n;
+  }
+}
+
+function render() {
+  const curs = Object.keys(data.currencies || {});
+  if (!curs.includes(current)) current = curs[0];
+  const upd = data.updated ? new Date(data.updated * 1000).toLocaleString("ko-KR", { timeZone: "Asia/Seoul" }) : "아직 수집 전";
+  document.getElementById("updated").textContent = "마지막 수집: " + upd + " · 1분마다 새로고침";
+
+  const tabs = document.getElementById("tabs");
+  tabs.innerHTML = "";
+  for (const cur of curs) {
+    const b = document.createElement("button");
+    b.type = "button"; b.role = "tab"; b.textContent = cur;
+    b.setAttribute("aria-selected", cur === current);
+    b.onclick = () => { current = cur; store.set("fx-tab", cur); render(); };
+    tabs.appendChild(b);
+  }
+  const c = data.currencies[current];
+  if (!c || !c.points || !c.points.length) {
+    document.getElementById("summary").innerHTML = '<div class="empty">아직 오늘 데이터가 없습니다.</div>';
+    return;
+  }
+  renderSummary(current, c);
+  renderChart(current, c);
+  renderAlerts(current, c);
+  renderHistory(current, c);
+}
+
+function renderSummary(cur, c) {
+  let chg = "";
+  if (c.prev_close) {
+    const d = (c.last / c.prev_close - 1) * 100;
+    const diff = (c.last - c.prev_close) * unit(cur);
+    chg = `<span class="chg ${d >= 0 ? "up" : "down"}">${d >= 0 ? "▲" : "▼"} ${Math.abs(diff).toFixed(2)} (${d >= 0 ? "+" : ""}${d.toFixed(2)}%)</span>`;
+  }
+  const span = c.high - c.low;
+  const pos = span > 0 ? (c.last - c.low) / span : 0.5;
+  const nearLow = pos <= 0.1;
+  let r120 = "";
+  if (c.range120) {
+    r120 = `<div><div class="k">120일 위치</div><div class="v">하위 ${Math.round(c.range120.percentile * 100)}%</div>
+            <div class="t">${won(cur, c.range120.low)} ~ ${won(cur, c.range120.high)}</div></div>`;
+  }
+  document.getElementById("summary").innerHTML = `
+    <div class="meta">${NAMES[cur] || cur}</div>
+    <div><span class="price">${won(cur, c.last)}</span>${chg}</div>
+    ${nearLow ? '<span class="badge">지금 오늘 최저가 근처</span>' : ""}
+    <div class="bar" aria-label="오늘 범위 중 현재 위치"><i style="left:calc(${(pos * 100).toFixed(1)}% - 2px)"></i></div>
+    <div class="barlbl"><span>오늘 최저</span><span>오늘 최고</span></div>
+    <div class="grid">
+      <div><div class="k">오늘 최저</div><div class="v down">${won(cur, c.low)}</div><div class="t">${hm(c.low_ts)}</div></div>
+      <div><div class="k">오늘 최고</div><div class="v up">${won(cur, c.high)}</div><div class="t">${hm(c.high_ts)}</div></div>
+      <div><div class="k">시작가 (00시)</div><div class="v">${won(cur, c.open)}</div></div>
+      ${r120 || `<div><div class="k">전일 종가</div><div class="v">${c.prev_close ? won(cur, c.prev_close) : "-"}</div></div>`}
+    </div>`;
+}
+
+function renderChart(cur, c) {
+  if (!window.Chart) return;
+  const pts = c.points.map(([t, p]) => ({ x: t, y: p * unit(cur) }));
+  const lowPt = [{ x: c.low_ts, y: c.low * unit(cur) }];
+  const alertPts = (c.alerts || []).map((a) => ({ x: a.ts, y: a.price * unit(cur) }));
+  const dayStart = Date.parse(c.date + "T00:00:00+09:00") / 1000;
+  const line = css("--accent"), low = css("--low"), grid = css("--line"), muted = css("--muted");
+  const cfg = {
+    type: "line",
+    data: { datasets: [
+      { label: "환율", data: pts, borderColor: line, borderWidth: 2, pointRadius: 0, tension: 0.2 },
+      { label: "오늘 최저", data: lowPt, showLine: false, pointRadius: 6, pointBackgroundColor: low, pointBorderColor: low },
+      { label: "알림", data: alertPts, showLine: false, pointRadius: 5, pointStyle: "triangle",
+        pointBackgroundColor: css("--up"), pointBorderColor: css("--up") },
+    ] },
+    options: {
+      responsive: true, maintainAspectRatio: false, animation: false, parsing: false,
+      interaction: { mode: "nearest", intersect: false },
+      scales: {
+        x: { type: "linear", min: dayStart, max: dayStart + 86400, grid: { color: grid },
+             ticks: { color: muted, stepSize: 10800, autoSkip: true, callback: (v) => (v === dayStart + 86400 ? "24:00" : hm(v)) } },
+        y: { grid: { color: grid }, ticks: { color: muted } },
+      },
+      plugins: {
+        legend: { labels: { color: muted, boxWidth: 8, usePointStyle: true } },
+        tooltip: { callbacks: { title: (it) => hm(it[0].parsed.x), label: (it) => `${it.dataset.label}: ${it.parsed.y.toFixed(2)}원` } },
+      },
+    },
+  };
+  if (chart) chart.destroy();
+  chart = new Chart(document.getElementById("chart"), cfg);
+}
+
+function renderAlerts(cur, c) {
+  const a = c.alerts || [];
+  document.getElementById("alerts").innerHTML = a.length
+    ? '<ul class="alerts">' + a.slice().reverse().map((x) => `<li>${hm(x.ts)} — ${won(cur, x.price)}</li>`).join("") + "</ul>"
+    : '<div class="meta">오늘은 아직 최저가 알림이 없습니다. (하루 시작 2시간 후부터, 직전보다 0.1% 이상 내려갈 때 알림)</div>';
+}
+
+function renderHistory(cur, c) {
+  const h = (c.history || []).slice(-7).reverse();
+  document.getElementById("history").innerHTML = h.length
+    ? `<table><thead><tr><th>날짜</th><th>최저(원)</th><th>최고(원)</th><th>종가(원)</th><th>변동폭</th></tr></thead><tbody>` +
+      h.map((d) => `<tr><td>${d.date.slice(5)}</td><td class="down">${num(cur, d.low)}</td><td class="up">${num(cur, d.high)}</td>
+        <td>${num(cur, d.close)}</td><td>${(((d.high - d.low) / d.low) * 100).toFixed(2)}%</td></tr>`).join("") + "</tbody></table>"
+    : '<div class="meta">하루가 지나면 기록이 쌓입니다.</div>';
+}
+
+// 브라우저 알림 (페이지가 열려 있을 때)
+const notifyOn = () => store.get("fx-notify") === "1" && "Notification" in window && Notification.permission === "granted";
+function paintNotifyBtn() {
+  const b = document.getElementById("notifyBtn");
+  if (!("Notification" in window)) { b.textContent = "이 브라우저는 알림 미지원"; b.disabled = true; return; }
+  b.classList.toggle("on", notifyOn());
+  b.textContent = notifyOn() ? "🔔 최저가 알림 켜짐" : "🔔 최저가 알림 켜기";
+}
+document.getElementById("notifyBtn").onclick = async () => {
+  if (notifyOn()) { store.set("fx-notify", "0"); return paintNotifyBtn(); }
+  const p = await Notification.requestPermission();
+  store.set("fx-notify", p === "granted" ? "1" : "0");
+  paintNotifyBtn();
+};
+paintNotifyBtn();
+
+window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => data && render());
+load();
+setInterval(load, 60_000);
+</script>
+</body>
+</html>

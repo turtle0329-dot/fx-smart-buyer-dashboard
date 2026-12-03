@@ -1,0 +1,5 @@
+# 대시보드는 환율만 다룹니다 (개인 목표·금액은 private 저장소 fx-smart-buyer에).
+lookback_days: 120
+goals:
+  - {name: 미국주식, type: invest, currency: USD}
+  - {name: 일본여행, type: travel, currency: JPY}
