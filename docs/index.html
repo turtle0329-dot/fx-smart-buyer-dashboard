@@ -80,7 +80,7 @@
 
   <section class="card" id="summary"></section>
   <section class="card">
-    <h2>오늘 흐름 (한국시간, 5분 단위)</h2>
+    <h2>오늘 흐름 (한국시간, 매매기준율)</h2>
     <div class="chartwrap"><canvas id="chart"></canvas></div>
   </section>
   <section class="card">
@@ -91,7 +91,7 @@
     <h2>최근 일별 기록</h2>
     <div id="history"></div>
   </section>
-  <p class="meta">데이터: Yahoo Finance 5분봉을 GitHub Actions가 약 15분마다 수집합니다. 토스 실제 환율과 조금 다를 수 있습니다.</p>
+  <p class="meta">데이터: 하나은행 고시 매매기준율(네이버 증권)을 GitHub Actions가 약 10분마다 기록합니다. 토스뱅크 외화통장은 매매기준율을 그대로 적용하므로 거의 같지만, 고시 시점에 따라 몇십 전 차이가 날 수 있습니다.</p>
 </main>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
@@ -187,7 +187,7 @@ function renderSummary(cur, c) {
     <div class="grid">
       <div><div class="k">오늘 최저</div><div class="v down">${won(cur, c.low)}</div><div class="t">${hm(c.low_ts)}</div></div>
       <div><div class="k">오늘 최고</div><div class="v up">${won(cur, c.high)}</div><div class="t">${hm(c.high_ts)}</div></div>
-      <div><div class="k">시작가 (00시)</div><div class="v">${won(cur, c.open)}</div></div>
+      <div><div class="k">오늘 첫 고시</div><div class="v">${won(cur, c.open)}</div></div>
       ${r120 || `<div><div class="k">전일 종가</div><div class="v">${c.prev_close ? won(cur, c.prev_close) : "-"}</div></div>`}
     </div>`;
 }
@@ -202,7 +202,7 @@ function renderChart(cur, c) {
   const cfg = {
     type: "line",
     data: { datasets: [
-      { label: "환율", data: pts, borderColor: line, borderWidth: 2, pointRadius: 0, tension: 0.2 },
+      { label: "환율", data: pts, borderColor: line, borderWidth: 2, pointRadius: pts.length < 40 ? 2 : 0, tension: 0.2 },
       { label: "오늘 최저", data: lowPt, showLine: false, pointRadius: 6, pointBackgroundColor: low, pointBorderColor: low },
       { label: "알림", data: alertPts, showLine: false, pointRadius: 5, pointStyle: "triangle",
         pointBackgroundColor: css("--up"), pointBorderColor: css("--up") },
@@ -211,7 +211,7 @@ function renderChart(cur, c) {
       responsive: true, maintainAspectRatio: false, animation: false, parsing: false,
       interaction: { mode: "nearest", intersect: false },
       scales: {
-        x: { type: "linear", min: dayStart, max: dayStart + 86400, grid: { color: grid },
+        x: { type: "linear", min: Math.floor(Math.min(dayStart + 8 * 3600, pts[0].x) / 10800) * 10800, max: dayStart + 86400, grid: { color: grid },
              ticks: { color: muted, stepSize: 10800, autoSkip: true, callback: (v) => (v === dayStart + 86400 ? "24:00" : hm(v)) } },
         y: { grid: { color: grid }, ticks: { color: muted } },
       },
@@ -229,7 +229,7 @@ function renderAlerts(cur, c) {
   const a = c.alerts || [];
   document.getElementById("alerts").innerHTML = a.length
     ? '<ul class="alerts">' + a.slice().reverse().map((x) => `<li>${hm(x.ts)} — ${won(cur, x.price)}</li>`).join("") + "</ul>"
-    : '<div class="meta">오늘은 아직 최저가 알림이 없습니다. (하루 시작 2시간 후부터, 직전보다 0.1% 이상 내려갈 때 알림)</div>';
+    : '<div class="meta">오늘은 아직 최저가 알림이 없습니다. (오늘 첫 고시 1시간 후부터, 직전 알림보다 0.1% 이상 내려갈 때 알림)</div>';
 }
 
 function renderHistory(cur, c) {

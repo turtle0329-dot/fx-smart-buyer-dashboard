@@ -1,4 +1,4 @@
-"""환율 데이터. 모든 환율은 '외화 1단위당 원화'로 통일 (JPY도 1엔 기준, 표시할 때만 100엔)."""
+"""환율 데이터 (기본: 하나은행 고시 매매기준율). 모든 환율은 '외화 1단위당 원화'로 통일 (JPY도 1엔 기준, 표시할 때만 100엔)."""
 from __future__ import annotations
 
 import datetime as dt
@@ -13,7 +13,7 @@ TICKERS = {"USD": "KRW=X", "JPY": "JPYKRW=X"}
 class RateData:
     currency: str
     current: float               # 최신 환율
-    prev_24h: float | None       # 약 24시간 전 환율
+    prev_24h: float | None       # 전일 기준 환율
     daily_closes: list[float]    # 과거 일별 종가 (오래된 → 최신)
 
 
@@ -48,12 +48,25 @@ def _from_frankfurter(currency: str, lookback_days: int) -> RateData:
     return RateData(currency, closes[-1], closes[-2] if len(closes) > 1 else None, closes)
 
 
+def _from_naver(currency: str, lookback_days: int) -> RateData:
+    """하나은행 고시 매매기준율 (토스뱅크 외화통장과 같은 기준)."""
+    from . import naver
+
+    rows = naver.daily(currency, lookback_days)
+    current, ts = naver.latest(currency)
+    today = dt.datetime.fromtimestamp(ts, dt.timezone(dt.timedelta(hours=9))).date()
+    prev = [v for d, v in rows if d < today]
+    return RateData(currency, current, prev[-1] if prev else None, [v for _, v in rows])
+
+
 def fetch(currency: str, lookback_days: int) -> RateData:
-    try:
-        return _from_yfinance(currency, lookback_days)
-    except Exception as e:  # noqa: BLE001 - 데이터 소스 장애는 백업으로
-        print(f"[rates] yfinance 실패({currency}): {e} → frankfurter 사용")
-        return _from_frankfurter(currency, lookback_days)
+    """1순위 매매기준율(네이버/하나은행) → 2순위 Yahoo → 3순위 ECB."""
+    for name, fn in (("naver", _from_naver), ("yfinance", _from_yfinance)):
+        try:
+            return fn(currency, lookback_days)
+        except Exception as e:  # noqa: BLE001 - 데이터 소스 장애는 다음 소스로
+            print(f"[rates] {name} 실패({currency}): {e}")
+    return _from_frankfurter(currency, lookback_days)
 
 
 def fmt(currency: str, rate: float) -> str:
