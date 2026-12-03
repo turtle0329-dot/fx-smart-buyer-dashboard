@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+# 오라클/AWS 우분투 서버에 실시간 환율 서비스 설치 (한 번 실행, 다시 실행해도 안전)
+#   curl -fsSL https://raw.githubusercontent.com/turtle0329-dot/fx-smart-buyer-dashboard/main/server/setup.sh | bash
+set -euo pipefail
+
+REPO=https://github.com/turtle0329-dot/fx-smart-buyer-dashboard
+APP=/opt/fx-dashboard
+ENVF=/etc/fx-live.env
+
+echo "==> 패키지 설치"
+sudo apt-get update -qq
+sudo apt-get install -y -qq git python3-venv curl debian-keyring debian-archive-keyring apt-transport-https iptables-persistent >/dev/null
+if ! command -v caddy >/dev/null; then
+  curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' | sudo gpg --batch --yes --dearmor -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
+  curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' | sudo tee /etc/apt/sources.list.d/caddy-stable.list >/dev/null
+  sudo apt-get update -qq && sudo apt-get install -y -qq caddy >/dev/null
+fi
+
+echo "==> 코드 받기"
+if [ -d "$APP/.git" ]; then sudo git -C "$APP" pull -q; else sudo git clone -q --depth 1 "$REPO" "$APP"; fi
+sudo python3 -m venv "$APP/.venv"
+sudo "$APP/.venv/bin/pip" install -q requests pyyaml
+sudo mkdir -p /var/lib/fx-live
+# 오늘 기록을 이어받기 (GitHub에 쌓인 10분 기록으로 시작)
+[ -f /var/lib/fx-live/fx.json ] || sudo cp "$APP/docs/data/fx.json" /var/lib/fx-live/fx.json
+
+echo "==> 설정 파일 ($ENVF)"
+if [ ! -f "$ENVF" ]; then
+  sudo tee "$ENVF" >/dev/null <<'CONF'
+# 텔레그램 최저가 알림 (비워두면 알림 없이 동작). 수정 후: sudo systemctl restart fx-live
+TELEGRAM_BOT_TOKEN=
+TELEGRAM_CHAT_ID=
+FX_POLL_SEC=15
+FX_DATA=/var/lib/fx-live/fx.json
+CONF
+  sudo chmod 600 "$ENVF"
+fi
+
+echo "==> 서비스 등록"
+sudo tee /etc/systemd/system/fx-live.service >/dev/null <<UNIT
+[Unit]
+Description=fx-live realtime FX relay
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+WorkingDirectory=$APP
+EnvironmentFile=$ENVF
+ExecStart=$APP/.venv/bin/python -m server.live_server
+Restart=always
+RestartSec=5
+User=nobody
+Group=nogroup
+StateDirectory=fx-live
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+sudo chown -R nobody:nogroup /var/lib/fx-live
+sudo systemctl daemon-reload
+sudo systemctl enable --now fx-live
+sudo systemctl restart fx-live
+
+echo "==> HTTPS (Caddy + sslip.io 무료 주소)"
+IP=$(curl -fsS https://api.ipify.org || curl -fsS https://ifconfig.me)
+HOST="${IP//./-}.sslip.io"
+sudo tee /etc/caddy/Caddyfile >/dev/null <<CADDY
+$HOST {
+    encode gzip
+    reverse_proxy 127.0.0.1:8787
+}
+CADDY
+sudo systemctl restart caddy
+
+echo "==> 방화벽 80/443 열기 (오라클 우분투 이미지 기본 차단 대응)"
+for p in 80 443; do
+  sudo iptables -C INPUT -p tcp --dport $p -j ACCEPT 2>/dev/null || sudo iptables -I INPUT 5 -p tcp --dport $p -j ACCEPT
+done
+sudo netfilter-persistent save >/dev/null 2>&1 || true
+
+sleep 20
+echo
+echo "================================================"
+curl -fsS "http://127.0.0.1:8787/health" && echo
+echo "실시간 주소: https://$HOST"
+echo "확인:       https://$HOST/rates"
+echo "이 주소를 Claude에게 알려주세요."
+echo "텔레그램 알림: sudo nano $ENVF  →  sudo systemctl restart fx-live"
+echo "================================================"

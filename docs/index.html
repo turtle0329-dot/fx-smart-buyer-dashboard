@@ -114,11 +114,23 @@ const liveNotified = {};                       // 브라우저 알림 중복 방
 let current = store.get("fx-tab") || "USD";
 const seenAlerts = {};
 
+let liveIsServer = false;   // live.json에 "server": true → 서버가 오늘 전체 기록(/fx.json)도 제공
+
+async function fetchFx() {
+  if (liveUrl && liveIsServer) {
+    try {
+      const r = await fetch(liveUrl + "/fx.json", { cache: "no-store" });
+      if (r.ok) return await r.json();
+    } catch {}
+  }
+  const r = await fetch("data/fx.json?t=" + Date.now(), { cache: "no-store" });
+  if (!r.ok) throw new Error(r.status);
+  return await r.json();
+}
+
 async function load() {
   try {
-    const r = await fetch("data/fx.json?t=" + Date.now(), { cache: "no-store" });
-    if (!r.ok) throw new Error(r.status);
-    const next = await r.json();
+    const next = await fetchFx();
     checkNewAlerts(next);
     data = next;
     mergeLive();
@@ -313,7 +325,7 @@ function maybeNotifyLive(cur, q) {
 async function initLive() {
   try {
     const r = await fetch("data/live.json?t=" + Date.now(), { cache: "no-store" });
-    if (r.ok) liveUrl = (await r.json()).url;
+    if (r.ok) { const j = await r.json(); liveUrl = j.url ? j.url.replace(/\/$/, "") : null; liveIsServer = !!j.server; }
   } catch {}
   if (liveUrl) { pollLive(); setInterval(pollLive, 15_000); }
 }
@@ -346,8 +358,7 @@ document.getElementById("themeBtn").onclick = () => {
   if (data) render();
 };
 paintThemeBtn();
-load().then(initLive);
-setInterval(load, 60_000);
+initLive().then(load).then(() => setInterval(load, liveIsServer ? 15_000 : 60_000));
 </script>
 </body>
 </html>
