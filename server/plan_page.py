@@ -22,6 +22,11 @@ header { text-align:center; margin-bottom:18px; }
 h1 { margin:0; font-size:26px; font-weight:800; }
 .sub { color:var(--muted); font-size:12px; margin-top:4px; }
 a { color:var(--accent); }
+.modes { text-align:center; margin:-4px 0 20px; }
+.pills { display:inline-flex; gap:6px; background:var(--card); border:1px solid var(--line); border-radius:999px; padding:4px; }
+.pills a { color:var(--muted); font-weight:700; padding:8px 22px; border-radius:999px; text-decoration:none; font-size:15px; }
+.pills a.on { background:var(--accent); color:#fff; }
+:root[data-theme="dark"] .pills a.on { box-shadow:0 0 14px rgba(91,194,242,.55); }
 .card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:22px; margin-bottom:16px; }
 .card-title { font-weight:800; font-size:16px; margin:0 0 2px; }
 .card-sub { color:var(--muted); font-size:12px; margin:0 0 14px; }
@@ -103,8 +108,9 @@ def render(plan: dict | None, cfg, error: str | None, msg: str) -> str:
             '<meta name="viewport" content="width=device-width, initial-scale=1"><title>내 환전 계획</title>'
             '<script>try{var t=localStorage.getItem("fx-theme2");if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>'
             f"<style>{CSS}</style></head><body><div class=band></div><main>")
-    top = ('<header><h1>내 환전 계획</h1><div class="sub">과거 환율 위치 + 뉴스 분석 + 원금 기준 · '
-           '<a href="/">실시간 환율 보기</a></div></header>')
+    top = ('<header><h1>내 환전 계획</h1><div class="sub">과거 환율 위치 + 뉴스 분석 + 원금 기준</div></header>'
+           '<nav class="modes"><div class="pills"><a href="/">📈 실시간 환율</a>'
+           '<a class="on" href="/plan" aria-current="page">🧭 반자동 환전</a></div></nav>')
     if msg:
         top += f'<div class="msg">{escape(msg)}</div>'
     if not plan:

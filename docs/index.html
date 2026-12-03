@@ -44,6 +44,9 @@
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--gray); }
   .dot.on { background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 
+  .modes { text-align: center; margin-top: 18px; }
+  .big-pills button { padding: 8px 22px; font-size: 15px; }
+  .mode-hint { color: var(--muted); font-size: 12px; margin-top: 8px; }
   .controls { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 22px; margin: 18px 0 20px; }
   .pills { display: inline-flex; gap: 6px; background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 4px; }
   .pills button { border: 0; background: transparent; color: var(--muted); font: inherit; font-weight: 700;
@@ -159,6 +162,11 @@
     <div class="sub">하나은행 고시 매매기준율 · 토스뱅크 외화통장 적용 기준</div>
     <div class="status"><span class="dot" id="dot"></span><span id="updated">불러오는 중…</span></div>
   </header>
+
+  <div class="modes"><div class="pills big-pills" role="tablist" aria-label="화면">
+    <button type="button" role="tab" aria-selected="true">📈 실시간 환율</button>
+    <button type="button" role="tab" aria-selected="false" id="planTab">🧭 반자동 환전</button>
+  </div><div class="mode-hint" id="modeHint" hidden>반자동 환전은 오라클 서버 연결 후 사용할 수 있어요 (원금·기록은 서버에만 저장)</div></div>
 
   <div class="controls">
     <div class="pills" role="tablist" id="tabs"></div>
@@ -630,6 +638,11 @@ document.getElementById("themeBtn").onclick = () => {
 };
 paintThemeBtn();
 let rzT; window.addEventListener("resize", () => { clearTimeout(rzT); rzT = setTimeout(() => data && render(), 200); });
+document.getElementById("planTab").onclick = () => {
+  if (liveUrl && liveIsServer) { location.href = liveUrl + "/plan"; return; }
+  const h = document.getElementById("modeHint");
+  h.hidden = !h.hidden;
+};
 initLive().then(load).then(() => setInterval(load, liveIsServer ? 15_000 : 60_000));
 </script>
 </body>
