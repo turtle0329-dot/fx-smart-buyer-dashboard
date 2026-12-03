@@ -1,5 +1,6 @@
 <!doctype html>
-<html lang="ko">
+<html lang="ko" data-theme="dark">
+<script>try{var t=localStorage.getItem("fx-theme");if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -26,6 +27,7 @@
   header { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; }
   h1 { font-size: 22px; margin: 0; }
   .meta { color: var(--muted); font-size: 13px; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; }
   button { font: inherit; border: 1px solid var(--line); background: var(--card); color: var(--text);
            border-radius: 8px; padding: 6px 12px; cursor: pointer; }
   button.on { border-color: var(--low); color: var(--low); }
@@ -68,7 +70,10 @@
       <h1>오늘의 환율</h1>
       <div class="meta" id="updated">불러오는 중…</div>
     </div>
-    <button id="notifyBtn" type="button">🔔 최저가 알림 켜기</button>
+    <div class="actions">
+      <button id="themeBtn" type="button" aria-label="화면 모드 전환">☀️ 라이트</button>
+      <button id="notifyBtn" type="button">🔔 최저가 알림 켜기</button>
+    </div>
   </header>
 
   <div class="tabs" role="tablist" id="tabs"></div>
@@ -132,7 +137,8 @@ function checkNewAlerts(next) {
 }
 
 function render() {
-  const curs = Object.keys(data.currencies || {});
+  const order = ["USD", "JPY"];
+  const curs = Object.keys(data.currencies || {}).sort((x, y) => order.indexOf(x) - order.indexOf(y));
   if (!curs.includes(current)) current = curs[0];
   const upd = data.updated ? new Date(data.updated * 1000).toLocaleString("ko-KR", { timeZone: "Asia/Seoul" }) : "아직 수집 전";
   document.getElementById("updated").textContent = "마지막 수집: " + upd + " · 1분마다 새로고침";
@@ -251,7 +257,18 @@ document.getElementById("notifyBtn").onclick = async () => {
 };
 paintNotifyBtn();
 
-window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => data && render());
+function paintThemeBtn() {
+  const dark = document.documentElement.dataset.theme !== "light";
+  document.getElementById("themeBtn").textContent = dark ? "☀️ 라이트" : "🌙 다크";
+}
+document.getElementById("themeBtn").onclick = () => {
+  const next = document.documentElement.dataset.theme === "light" ? "dark" : "light";
+  document.documentElement.dataset.theme = next;
+  store.set("fx-theme", next);
+  paintThemeBtn();
+  if (data) render();
+};
+paintThemeBtn();
 load();
 setInterval(load, 60_000);
 </script>
