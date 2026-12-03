@@ -48,6 +48,12 @@ curl -fsSL https://raw.githubusercontent.com/turtle0329-dot/fx-smart-buyer-dashb
    "지금 OO원 → OO USD 환전" + **[✅ 환전했어요]** 버튼 → 누르면 그 금액이 기록되고 이번 주 남은 금액이 줄어듦
 4. 평일 09:30 계획 요약, 금요일 14:00 이번 주 남은 금액 알림
 5. `https://<서버>/plan` (비밀번호): 목표별 원금 사용률·이번 주 권장 금액·뉴스 판단·기록 입력/목록
+6. 생활 기능 (텔레그램)
+   - 목표 환율 알림: `/alert JPY 900` → 100엔이 900원 이하면 한 번 알림 (`/alert` 목록, `/alert del 1`)
+   - 환율 계산기: `3500엔`, `$25`, `5만원`처럼 보내면 지금 환율·내 평균 매입가로 환산
+   - 월간 절약 리포트: 매달 1일 09시 지난달 결과 (1일 일괄 매수·월평균 대비 절약액), `/report [YYYY-MM]`
+   - 급변 알림: 전일 대비 1%(`notify.move_alert_pct`)씩 움직일 때 Claude 뉴스 요약과 함께
+   - 남은 엔화: 여행 후 `/leftover 30000` → 보관/되팔기 판단, 엔화가 비쌀 때(120일 상위 20%) 주 1회 알림
 
 개인 데이터(원금 설정·환전 기록)는 서버의 `/var/lib/fx-live/`에만 저장되고 이 공개 저장소에는 올라가지 않습니다.
 - 원금·출발일: `sudo nano /var/lib/fx-live/config.yaml` (형식: `config.example.yaml`)

@@ -11,6 +11,8 @@
 - 환전 계획 (FX_CONFIG 예산 설정 + 과거 환율 + 뉴스): 30분마다 계산
     오늘 최저가 신호 → 텔레그램 '지금 OO원 환전' + [✅ 환전했어요] 버튼(누르면 기록)
     평일 09:30 계획 요약, 금요일 14:00 이번 주 남은 금액 알림
+- 생활 기능 (fxbuyer/extras.py): 목표 환율 알림(/alert), 환율 계산기('3500엔'),
+    월간 절약 리포트(매달 1일, /report), 급변 알림(전일 대비 1%↑, 뉴스 요약), 남은 엔화 처리(/leftover)
 
 실행:  python -m server.live_server   (저장소 루트에서)
 """
@@ -28,7 +30,7 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from fxbuyer import config, intraday, ledger, naver, planner, telegram
+from fxbuyer import config, extras, intraday, ledger, naver, planner, telegram
 from server import plan_page
 
 POLL_SEC = int(os.environ.get("FX_POLL_SEC", "15"))
@@ -91,6 +93,143 @@ def refresh_plan() -> dict | None:
     return plan
 
 
+def _mutate_state(fn):
+    """state.json을 잠금 안에서 읽고 fn(state)로 고친 뒤 저장. fn의 반환값을 돌려준다."""
+    with _plan_lock:
+        st = ledger.load_state()
+        out = fn(st)
+        ledger.save_state(st)
+    return out
+
+
+def _current() -> dict[str, float]:
+    with _lock:
+        return {c: q[0] for c, q in _state["quotes"].items()}
+
+
+def _avg_rates() -> dict[str, float | None]:
+    """통화별 내 평균 매입 환율 (전체 기록 기준)."""
+    out: dict[str, float | None] = {}
+    ps = ledger.load_purchases()
+    for cur in CURRENCIES:
+        mine = [p for p in ps if p.currency == cur]
+        f = sum(p.foreign_amount for p in mine)
+        out[cur] = sum(p.krw for p in mine) / f if f else None
+    return out
+
+
+def _move_alert(cur: str, price: float, prev: float) -> None:
+    """급변 알림: 뉴스를 새로 분석해서 이유와 함께 보냄 (별도 스레드)."""
+    try:
+        def force_news(st):
+            st.setdefault("news_cache", {})["ts"] = 0
+        _mutate_state(force_news)
+        plan = refresh_plan()
+        outlook = (plan or {}).get("outlooks", {}).get(cur)
+        telegram.send(extras.move_text(cur, price, prev, outlook))
+    except Exception as e:  # noqa: BLE001
+        print(f"[move] 실패: {e}", flush=True)
+
+
+def check_live(data: dict, quotes: dict) -> None:
+    """매 수집마다: 목표 환율 도달 + 급변 감지."""
+    if not telegram.enabled() or not quotes:
+        return
+    current = {c: q[0] for c, q in quotes.items()}
+    cfg = _cfg()
+    pct = cfg.move_alert_pct if cfg else 1.0
+    today = dt.datetime.now(KST).date().isoformat()
+    moves = []
+
+    def work(st):
+        fired, st["alerts"] = extras.check_alerts(st.get("alerts", []), current)
+        seen = st.setdefault("move_seen", {})
+        for cur, (price, ts) in quotes.items():
+            prev = data.get("currencies", {}).get(cur, {}).get("prev_close")
+            if dt.datetime.fromtimestamp(ts, KST).date().isoformat() != today:
+                continue  # 주말·휴일: 오늘 고시 없음
+            if extras.should_alert_move(seen, today, cur, extras.move_level(price, prev, pct)):
+                moves.append((cur, price, prev))
+        return fired
+
+    for msg in _mutate_state(work):
+        telegram.send(msg)
+    for args in moves:
+        threading.Thread(target=_move_alert, args=args, daemon=True).start()
+
+
+def daily_extras(plan: dict, now: dt.datetime) -> None:
+    """plan_loop에서: 매달 1일 리포트, 여행 후 남은 엔화 질문, 되팔기 좋은 때 알림."""
+    today = now.date()
+    with _lock:
+        daily = dict(_state["daily"])
+    msgs = []
+
+    def work(st):
+        month = extras.prev_month(today)
+        if today.day == 1 and now.hour >= 9 and st.get("last_monthly") != month:
+            msgs.append(extras.monthly_report(ledger.load_purchases(), daily, month))
+            st["last_monthly"] = month
+        asked = st.setdefault("leftover_asked", [])
+        for g in plan["goals"]:
+            if g["type"] != "travel" or not g["deadline"] or g["goal"] in asked or not g["bought_foreign"]:
+                continue
+            dl = dt.date.fromisoformat(g["deadline"])
+            if dl < today <= dl + dt.timedelta(days=5) and now.hour >= 10:
+                msgs.append(f"✈️ [{g['goal']}] 여행 잘 다녀오셨나요?\n"
+                            "남은 엔화가 있으면 /leftover 30000 처럼 보내주세요. 보관/되팔기를 알려드릴게요.")
+                asked.append(g["goal"])
+        t = plan["techs"].get("JPY")
+        rate = next((g["rate"] for g in plan["goals"] if g["currency"] == "JPY"), None)
+        if t and rate:
+            week = f"{now.isocalendar()[0]}-W{now.isocalendar()[1]}"
+            m = extras.leftover_sell_signal(st.get("leftover"), rate, t["percentile"], week)
+            if m:
+                msgs.append(m)
+
+    _mutate_state(work)
+    for m in msgs:
+        telegram.send(m)
+
+
+def _leftover_cmd(text: str) -> str:
+    parts = text.split()
+    try:
+        amount = float(parts[1].replace(",", "").replace("엔", ""))
+    except (IndexError, ValueError):
+        return extras.LEFTOVER_HELP
+    if amount <= 0:
+        _mutate_state(lambda st: st.pop("leftover", None))
+        return "남은 엔화 기록을 지웠습니다."
+    plan = refresh_plan()
+    rate = _current().get("JPY")
+    if not rate:
+        return "아직 환율을 받지 못했습니다. 잠시 후 다시 보내주세요."
+    pct = (plan or {}).get("techs", {}).get("JPY", {}).get("percentile")
+    if pct is None:
+        with _lock:
+            closes = [v for _, v in _state["daily"].get("JPY", [])]
+        pct = sum(1 for v in closes if v < rate) / len(closes) if closes else 0.5
+    today = dt.datetime.now(KST).date()
+    next_trip = next((g["goal"] for g in (plan or {}).get("goals", [])
+                      if g["currency"] == "JPY" and g["type"] == "travel" and g["deadline"]
+                      and dt.date.fromisoformat(g["deadline"]) > today), None)
+    _mutate_state(lambda st: st.__setitem__("leftover", {"amount": amount}))
+    return extras.leftover_advice(amount, rate, _avg_rates().get("JPY"), pct, next_trip)
+
+
+def _report_cmd(text: str) -> str:
+    parts = text.split()
+    month = parts[1] if len(parts) > 1 else dt.datetime.now(KST).date().isoformat()[:7]
+    try:
+        dt.date.fromisoformat(month + "-01")
+    except ValueError:
+        return "형식: /report 또는 /report 2026-11"
+    with _lock:
+        daily = dict(_state["daily"])
+    return extras.monthly_report(ledger.load_purchases(), daily, month)
+
+
 def _send_prompts(cur: str, price: float, reason: str) -> int:
     plan = refresh_plan()
     if not plan:
@@ -128,6 +267,7 @@ def plan_loop() -> None:
                 fresh = ledger.load_state()
                 fresh.update({k: st[k] for k in ("last_morning", "last_friday") if k in st})
                 ledger.save_state(fresh)
+            daily_extras(plan, now)
         except Exception as e:  # noqa: BLE001
             print(f"[plan] 루프 오류: {e}", flush=True)
 
@@ -143,6 +283,11 @@ def _handle_button(data: str) -> str:
         return f"기록 실패: {e}"
     _plan_wake.set()
     return msg
+
+
+def _alert_cmd(st: dict, text: str) -> str:
+    reply, st["alerts"] = extras.handle_alert_cmd(text, st.get("alerts", []), _current())
+    return reply
 
 
 def telegram_loop() -> None:
@@ -176,6 +321,17 @@ def telegram_loop() -> None:
                         reply = planner.parse_bought(cfg, text)
                     telegram.send(reply)
                     _plan_wake.set()
+                elif cmd in ("/alert", "/alerts"):
+                    reply = _mutate_state(lambda st: _alert_cmd(st, text))
+                    telegram.send(reply)
+                elif cmd == "/report":
+                    telegram.send(_report_cmd(text))
+                elif cmd == "/leftover":
+                    telegram.send(_leftover_cmd(text))
+                elif not text.startswith("/"):
+                    amt = extras.parse_amount(text)
+                    telegram.send(extras.calc_text(*amt, _current(), _avg_rates()) if amt else
+                                  "금액을 '3500엔', '$25', '5만원' 처럼 보내면 환산해 드려요. 명령어: /help")
             except Exception as e:  # noqa: BLE001
                 print(f"[telegram] 처리 실패: {e}", flush=True)
 
@@ -223,6 +379,10 @@ def poll_loop() -> None:
             rates = json.dumps(_rates_payload(data, quotes), ensure_ascii=False).encode()
             with _lock:
                 _state.update(fx=body, rates=rates, ok=True, last_error=None, last_poll=int(started))
+            try:
+                check_live(data, quotes)
+            except Exception as e:  # noqa: BLE001
+                print(f"[extras] 실패: {e}", flush=True)
         except Exception as e:  # noqa: BLE001 - 일시 장애는 다음 주기에 재시도
             with _lock:
                 _state.update(ok=False, last_error=str(e), last_poll=int(started))

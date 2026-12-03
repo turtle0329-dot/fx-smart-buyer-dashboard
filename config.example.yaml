@@ -16,3 +16,6 @@ goals:
     currency: JPY
     target_krw: 1000000     # 여행 원금 (원)  ※ 예시값 — 정해지면 수정
     deadline: 2027-03-03    # 출발일          ※ 예시값 — 정해지면 수정
+
+notify:
+  move_alert_pct: 1.0       # 급변 알림: 전일 대비 이 %(1%)만큼 움직일 때마다 뉴스 요약과 함께 알림

@@ -1,0 +1,74 @@
+import datetime as dt
+
+from fxbuyer import extras
+from fxbuyer.ledger import Purchase
+
+NOW = {"USD": 1400.0, "JPY": 9.2}
+
+
+def test_alert_add_direction_and_fire_once():
+    reply, alerts = extras.handle_alert_cmd("/alert JPY 900", [], NOW)
+    assert "설정 완료" in reply and alerts == [{"cur": "JPY", "op": "<=", "rate": 9.0}]
+    _, alerts = extras.handle_alert_cmd("/alert USD 1450", alerts, NOW)
+    assert alerts[1]["op"] == ">="
+    fired, rest = extras.check_alerts(alerts, {"USD": 1410.0, "JPY": 8.99})
+    assert len(fired) == 1 and "JPY" in fired[0] and rest == alerts[1:]
+    reply, rest = extras.handle_alert_cmd("/alert del 1", rest, NOW)
+    assert rest == [] and "삭제" in reply
+
+
+def test_alert_bad_input():
+    for t in ("/alert EUR 1", "/alert JPY abc", "/alert del 5"):
+        _, alerts = extras.handle_alert_cmd(t, [], NOW)
+        assert alerts == []
+
+
+def test_parse_amount():
+    assert extras.parse_amount("3500엔") == ("JPY", 3500)
+    assert extras.parse_amount("¥3,500") == ("JPY", 3500)
+    assert extras.parse_amount("1.5만엔") == ("JPY", 15000)
+    assert extras.parse_amount("$25") == ("USD", 25)
+    assert extras.parse_amount("25 달러") == ("USD", 25)
+    assert extras.parse_amount("5만원") == ("KRW", 50000)
+    assert extras.parse_amount("3500") is None
+    assert extras.parse_amount("안녕") is None
+
+
+def test_calc_text():
+    t = extras.calc_text("JPY", 3500, NOW, {"JPY": 9.0})
+    assert "32,200원" in t and "31,500원" in t
+    assert "35.71 USD" in extras.calc_text("KRW", 50000, NOW, {})
+
+
+def test_monthly_report_savings():
+    daily = {"USD": [(dt.date(2026, 11, 2), 1400.0), (dt.date(2026, 11, 15), 1380.0),
+                     (dt.date(2026, 11, 30), 1390.0)]}
+    ps = [Purchase(dt.date(2026, 11, 15), "미국주식", "USD", 100, 1380.0, 138000)]
+    t = extras.monthly_report(ps, daily, "2026-11")
+    assert "2,000원 아낌" in t  # 1일 1400 대비
+    assert "1,000원 아낌" in t  # 월평균 1390 대비
+    assert "기록이 없습니다" in extras.monthly_report(ps, daily, "2026-10")
+    assert extras.prev_month(dt.date(2027, 1, 1)) == "2026-12"
+
+
+def test_move_alert_levels():
+    assert extras.move_level(1414, 1400, 1.0) == 1
+    assert extras.move_level(1371, 1400, 1.0) == -2
+    assert extras.move_level(1405, 1400, 1.0) == 0
+    seen = {}
+    assert extras.should_alert_move(seen, "d1", "USD", 1)
+    assert not extras.should_alert_move(seen, "d1", "USD", 1)
+    assert extras.should_alert_move(seen, "d1", "USD", 2)
+    assert extras.should_alert_move(seen, "d1", "USD", -1)
+    assert extras.should_alert_move(seen, "d2", "USD", 1)
+    assert "급락" in extras.move_text("USD", 1371, 1400, {"summary": "연준", "drivers": ["금리"]})
+
+
+def test_leftover():
+    assert "보관 추천" in extras.leftover_advice(30000, 9.0, 8.8, 0.5, "일본여행2")
+    assert "되팔기 좋은 때" in extras.leftover_advice(30000, 9.5, 8.8, 0.9, None)
+    assert "보관 추천" in extras.leftover_advice(30000, 8.5, 8.8, 0.1, None)
+    lo = {"amount": 30000}
+    assert extras.leftover_sell_signal(lo, 9.5, 0.9, "W1")
+    assert extras.leftover_sell_signal(lo, 9.5, 0.9, "W1") is None
+    assert extras.leftover_sell_signal(lo, 9.5, 0.5, "W2") is None

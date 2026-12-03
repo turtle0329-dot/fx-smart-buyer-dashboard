@@ -1,0 +1,262 @@
+"""반자동 모드 생활 기능 (네트워크 없는 순수 함수 → 테스트 가능).
+
+① 목표 환율 알림   /alert JPY 900  → 100엔이 900원 이하가 되면 한 번 알림
+② 환율 계산기      '3500엔', '$25', '5만원' 처럼 보내면 원화/외화로 환산
+③ 월간 절약 리포트 매달 1일 지난달 결과, /report [YYYY-MM]
+④ 급변 알림        전일 대비 move_alert_pct(기본 1%) 넘게 움직이면 뉴스 요약과 함께
+⑥ 남은 엔화 처리   /leftover 30000 → 보관할지 원화로 되팔지 + 되팔기 좋은 때 알림
+
+환율은 모두 '외화 1단위당 원화' (엔화도 1엔 기준, 표시할 때만 100엔).
+"""
+from __future__ import annotations
+
+import datetime as dt
+import re
+
+from .ledger import Purchase
+from .rates import fmt
+
+CUR_NAME = {"USD": "달러", "JPY": "엔"}
+MAX_ALERTS = 10
+
+
+def _num(s: str) -> float:
+    return float(s.replace(",", ""))
+
+
+def _foreign(cur: str, amount: float) -> str:
+    return f"{amount:,.2f} USD" if cur == "USD" else f"{amount:,.0f}엔"
+
+
+def normalize(cur: str, rate: float) -> float:
+    """엔화는 100엔 기준(예: 900)으로 말하므로 1엔 기준으로."""
+    return rate / 100 if cur == "JPY" and rate > 50 else rate
+
+
+# ---------- ① 목표 환율 알림 ----------
+
+ALERT_HELP = ("형식: /alert <USD|JPY> <환율>\n"
+              "  예) /alert JPY 900   (100엔이 900원 이하가 되면 알림)\n"
+              "  예) /alert USD 1450  (지금보다 높게 적으면 그 이상 오를 때 알림)\n"
+              "목록: /alert   삭제: /alert del <번호>")
+
+
+def alert_list_text(alerts: list[dict]) -> str:
+    if not alerts:
+        return "설정된 목표 환율 알림이 없습니다.\n" + ALERT_HELP
+    lines = ["🎯 목표 환율 알림"]
+    for i, a in enumerate(alerts, 1):
+        lines.append(f"{i}. {a['cur']} {fmt(a['cur'], a['rate'])} {'이하' if a['op'] == '<=' else '이상'}")
+    lines.append("삭제: /alert del <번호>")
+    return "\n".join(lines)
+
+
+def handle_alert_cmd(text: str, alerts: list[dict], current: dict[str, float]) -> tuple[str, list[dict]]:
+    """'/alert ...' 명령 → (답장, 바뀐 알림 목록)."""
+    parts = text.split()[1:]
+    if not parts:
+        return alert_list_text(alerts), alerts
+    if parts[0].lower() in ("del", "삭제", "rm"):
+        try:
+            idx = int(parts[1]) - 1
+            if not 0 <= idx < len(alerts):
+                raise IndexError
+        except (IndexError, ValueError):
+            return "삭제할 번호를 확인하세요. 목록: /alert", alerts
+        removed = alerts[idx]
+        rest = alerts[:idx] + alerts[idx + 1:]
+        return f"삭제했습니다: {removed['cur']} {fmt(removed['cur'], removed['rate'])}", rest
+    if len(parts) != 2 or parts[0].upper() not in CUR_NAME:
+        return ALERT_HELP, alerts
+    cur = parts[0].upper()
+    try:
+        rate = normalize(cur, _num(parts[1]))
+    except ValueError:
+        return ALERT_HELP, alerts
+    if rate <= 0:
+        return ALERT_HELP, alerts
+    if len(alerts) >= MAX_ALERTS:
+        return f"알림은 최대 {MAX_ALERTS}개까지입니다. /alert del <번호> 로 지워주세요.", alerts
+    now = current.get(cur)
+    op = "<=" if now is None or rate <= now else ">="
+    new = alerts + [{"cur": cur, "op": op, "rate": rate}]
+    word = "이하로 내려가면" if op == "<=" else "이상으로 오르면"
+    now_txt = f" (지금 {fmt(cur, now)})" if now else ""
+    return f"🎯 설정 완료: {cur} {fmt(cur, rate)} {word} 알려드릴게요{now_txt}", new
+
+
+def check_alerts(alerts: list[dict], current: dict[str, float]) -> tuple[list[str], list[dict]]:
+    """도달한 알림 → (보낼 메시지, 남은 알림). 한 번 울리면 삭제."""
+    fired, rest = [], []
+    for a in alerts:
+        p = current.get(a["cur"])
+        hit = p is not None and (p <= a["rate"] if a["op"] == "<=" else p >= a["rate"])
+        if hit:
+            word = "이하로 내려왔어요 📉" if a["op"] == "<=" else "이상으로 올랐어요 📈"
+            fired.append(f"🎯 목표 환율 도달: {a['cur']} 지금 {fmt(a['cur'], p)}\n"
+                         f"설정하신 {fmt(a['cur'], a['rate'])} {word}")
+        else:
+            rest.append(a)
+    return fired, rest
+
+
+# ---------- ② 환율 계산기 ----------
+
+_AMOUNT = re.compile(
+    r"^\s*([$¥￥₩])?\s*([\d,]+(?:\.\d+)?)\s*(만|천)?\s*"
+    r"(엔|円|jpy|yen|달러|불|usd|dollars?|원|krw)?\s*$", re.IGNORECASE)
+_SUFFIX = {"엔": "JPY", "円": "JPY", "jpy": "JPY", "yen": "JPY", "달러": "USD", "불": "USD",
+           "usd": "USD", "dollar": "USD", "dollars": "USD", "원": "KRW", "krw": "KRW"}
+_PREFIX = {"$": "USD", "¥": "JPY", "￥": "JPY", "₩": "KRW"}
+
+
+def parse_amount(text: str) -> tuple[str, float] | None:
+    """'3500엔', '¥3,500', '$25', '25달러', '1.5만엔', '5만원' → (통화, 금액). 통화가 없으면 None."""
+    m = _AMOUNT.match(text)
+    if not m:
+        return None
+    pre, num, mult, suf = m.groups()
+    cur = _PREFIX.get(pre or "") or _SUFFIX.get((suf or "").lower())
+    if not cur:
+        return None
+    amount = _num(num) * {"만": 10_000, "천": 1_000}.get(mult or "", 1)
+    return (cur, amount) if amount > 0 else None
+
+
+def calc_text(cur: str, amount: float, current: dict[str, float], avg: dict[str, float | None]) -> str:
+    """환산 결과. avg = 통화별 내 평균 매입 환율 (없으면 None)."""
+    if cur == "KRW":
+        lines = [f"💱 {amount:,.0f}원은"]
+        for c in ("USD", "JPY"):
+            if current.get(c):
+                lines.append(f"  ≈ {_foreign(c, amount / current[c])}  (지금 {fmt(c, current[c])})")
+        return "\n".join(lines)
+    rate = current.get(cur)
+    if not rate:
+        return "아직 환율을 받지 못했습니다. 잠시 후 다시 보내주세요."
+    lines = [f"💱 {_foreign(cur, amount)} ≈ {amount * rate:,.0f}원",
+             f"  지금 환율 {fmt(cur, rate)}"]
+    if avg.get(cur):
+        lines.append(f"  내가 산 평균가 {fmt(cur, avg[cur])} 기준 {amount * avg[cur]:,.0f}원")
+    return "\n".join(lines)
+
+
+# ---------- ③ 월간 절약 리포트 ----------
+
+def prev_month(today: dt.date) -> str:
+    first = today.replace(day=1) - dt.timedelta(days=1)
+    return f"{first.year:04d}-{first.month:02d}"
+
+
+def monthly_report(purchases: list[Purchase], daily: dict[str, list[tuple[dt.date, float]]], month: str) -> str:
+    """month='YYYY-MM'. 실제 평균 환율을 '매달 1일에 한 번에 샀을 때'·'그달 평균 환율'과 비교."""
+    mine = [p for p in purchases if p.date.isoformat()[:7] == month]
+    head = f"📊 {month} 환전 리포트"
+    if not mine:
+        return f"{head}\n이 달에는 환전 기록이 없습니다."
+    lines = [head]
+    total_vs_first = total_vs_avg = 0.0
+    for cur in sorted({p.currency for p in mine}):
+        ps = [p for p in mine if p.currency == cur]
+        foreign = sum(p.foreign_amount for p in ps)
+        krw = sum(p.krw for p in ps)
+        avg = krw / foreign
+        rows = [v for d, v in daily.get(cur, []) if d.isoformat()[:7] == month]
+        lines += ["", f"■ {cur}: {len(ps)}번, {krw:,.0f}원 → {_foreign(cur, foreign)}",
+                  f"  내 평균 {fmt(cur, avg)}"]
+        if rows:
+            first, mean = rows[0], sum(rows) / len(rows)
+            s1, s2 = foreign * first - krw, foreign * mean - krw
+            total_vs_first += s1
+            total_vs_avg += s2
+            lines.append(f"  매달 1일에 샀다면 {fmt(cur, first)} → {_won(s1)}")
+            lines.append(f"  그달 평균 {fmt(cur, mean)} 대비 → {_won(s2)}")
+        else:
+            lines.append("  (비교할 일별 환율이 없어 절약액은 생략)")
+    if total_vs_first or total_vs_avg:
+        lines += ["", f"합계: 1일 일괄 대비 {_won(total_vs_first)}, 월평균 대비 {_won(total_vs_avg)}"]
+    return "\n".join(lines)
+
+
+def _won(saved: float) -> str:
+    if abs(saved) < 1:
+        return "차이 없음"
+    return f"{saved:,.0f}원 아낌 👍" if saved > 0 else f"{-saved:,.0f}원 더 씀"
+
+
+# ---------- ④ 급변 알림 ----------
+
+def move_level(price: float, prev_close: float | None, pct: float) -> int:
+    """전일 대비 변동을 pct 단위 단계로 (+2 = 2×pct 이상 급등, -1 = pct 이상 급락, 0 = 보통)."""
+    if not prev_close or pct <= 0:
+        return 0
+    chg = (price / prev_close - 1) * 100
+    lvl = int(abs(chg) // pct)
+    return lvl if chg > 0 else -lvl
+
+
+def should_alert_move(seen: dict, today: str, cur: str, level: int) -> bool:
+    """같은 날 같은 방향은 더 큰 단계로 커질 때만 다시 알림. seen은 제자리에서 갱신."""
+    if level == 0:
+        return False
+    if seen.get("date") != today:
+        seen.clear()
+        seen["date"] = today
+    key = f"{cur}:{'up' if level > 0 else 'down'}"
+    if abs(level) <= seen.get(key, 0):
+        return False
+    seen[key] = abs(level)
+    return True
+
+
+def move_text(cur: str, price: float, prev_close: float, outlook: dict | None) -> str:
+    chg = (price / prev_close - 1) * 100
+    up = chg > 0
+    lines = [f"{'⚡📈' if up else '⚡📉'} {cur} {'급등' if up else '급락'} {chg:+.2f}%",
+             f"  지금 {fmt(cur, price)} (전일 {fmt(cur, prev_close)})"]
+    if outlook:
+        lines.append(f"  뉴스: {outlook.get('summary', '')}")
+        if outlook.get("drivers"):
+            lines.append("  요인: " + ", ".join(outlook["drivers"]))
+    lines.append("  → " + ("급등 중엔 서두르지 말고 계획된 금액만 나눠서."
+                           if up else "싸게 살 기회일 수 있어요. 오늘 최저가 신호를 기다려 보세요."))
+    return "\n".join(lines)
+
+
+# ---------- ⑥ 여행 후 남은 엔화 ----------
+
+LEFTOVER_HELP = ("형식: /leftover <남은 엔화>\n  예) /leftover 30000\n"
+                 "보관할지 원화로 되팔지 알려드리고, 되팔기 좋은 때가 오면 알림을 보냅니다.\n"
+                 "다 쓰셨으면 /leftover 0")
+SELL_PERCENTILE = 0.8   # 최근 120일 중 상위 20% 이상 비쌀 때 = 되팔기 좋은 때
+
+
+def leftover_advice(amount: float, rate: float, avg_rate: float | None, percentile: float,
+                    next_trip: str | None) -> str:
+    lines = [f"🧳 남은 엔화 {amount:,.0f}엔 = 지금 {amount * rate:,.0f}원 ({fmt('JPY', rate)})"]
+    if avg_rate:
+        diff = amount * (rate - avg_rate)
+        lines.append(f"  살 때 평균 {fmt('JPY', avg_rate)} 대비 {'+' if diff >= 0 else ''}{diff:,.0f}원")
+    lines.append(f"  최근 120일 중 상위 {max(1, (1 - percentile) * 100):.0f}% 위치 (높을수록 되팔기 유리)")
+    if next_trip:
+        lines.append(f"→ 보관 추천: 다음 여행({next_trip})에 그대로 쓰면 환전을 두 번 안 해도 됩니다.")
+    elif percentile >= SELL_PERCENTILE:
+        lines.append("→ 되팔기 좋은 때: 엔화가 비싼 편이라 지금 토스에서 원화로 바꾸는 게 유리합니다.")
+    elif percentile <= 0.3:
+        lines.append("→ 보관 추천: 엔화가 싼 편이라 지금 팔면 손해예요. 비싸지면 알려드릴게요.")
+    else:
+        lines.append("→ 보통 수준: 급하지 않으면 보관하세요. 되팔기 좋은 때가 오면 알려드릴게요.")
+    return "\n".join(lines)
+
+
+def leftover_sell_signal(leftover: dict | None, rate: float, percentile: float, week: str) -> str | None:
+    """되팔기 좋은 때면 메시지 (주 1회). leftover는 제자리에서 갱신."""
+    if not leftover or leftover.get("amount", 0) <= 0 or percentile < SELL_PERCENTILE:
+        return None
+    if leftover.get("alerted_week") == week:
+        return None
+    leftover["alerted_week"] = week
+    return ("🧳 남은 엔화 되팔기 좋은 때예요\n"
+            f"  {leftover['amount']:,.0f}엔 = 지금 {leftover['amount'] * rate:,.0f}원 ({fmt('JPY', rate)})\n"
+            f"  최근 120일 중 상위 {max(1, (1 - percentile) * 100):.0f}%로 비싼 편입니다.\n"
+            "  토스에서 원화로 바꾸셨으면 /leftover 0")
