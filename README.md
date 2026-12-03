@@ -15,10 +15,18 @@
 "오늘 최저"는 그 시점까지의 최저라서 알림 뒤에 더 내려갈 수 있습니다.
 페이지의 "🔔 최저가 알림 켜기"를 누르면, 페이지를 열어둔 동안 브라우저 알림도 받습니다.
 
+## 실시간 모드 (Cloudflare Worker, 무료)
+`worker/`의 작은 코드가 Cloudflare에서 돌며 두 가지를 합니다.
+- **실시간 중계**: 페이지가 15초마다 이 주소에서 최신 고시 환율을 받아 화면과 그래프를 바로 갱신합니다.
+- **1분 알림**: 평일 08시~다음날 02시에 1분마다 확인해, 오늘 최저가를 새로 찍으면 텔레그램으로 보냅니다(페이지를 닫아도 동작).
+
+배포는 GitHub Actions(`deploy-worker`)가 합니다. Secrets에 `CLOUDFLARE_API_TOKEN`을 등록하고 Actions → deploy-worker → Run workflow를 누르면 됩니다.
+텔레그램 secret을 나중에 추가했다면 deploy-worker를 한 번 더 실행하세요.
+
 ## 설정
 1. Settings → General → 맨 아래 Danger Zone → **Change visibility → Public** (GitHub Pages 무료 사용 조건)
 2. Settings → Pages → Source: `Deploy from a branch`, Branch: `main`, 폴더 `/docs` → Save
-3. Settings → Secrets and variables → Actions: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` 등록
+3. Settings → Secrets and variables → Actions: `CLOUDFLARE_API_TOKEN`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` 등록
 4. Actions 탭 → fx-intraday → **Run workflow**로 첫 수집 (이후 평일 08시~다음날 02시, 10분마다 자동)
 
 페이지 주소: https://turtle0329-dot.github.io/fx-smart-buyer-dashboard/

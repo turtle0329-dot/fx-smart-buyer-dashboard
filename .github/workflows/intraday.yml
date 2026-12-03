@@ -25,10 +25,8 @@ jobs:
           cache: pip
       - run: pip install -r requirements.txt
       - name: Collect today's rates
-        env:
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-        run: python -m fxbuyer intraday
+        # 텔레그램 최저가 알림은 Cloudflare Worker(1분 간격)가 담당 → 여기서는 기록만
+        run: python -m fxbuyer intraday --no-notify
       - name: Save
         run: |
           git config user.name "fx-bot"

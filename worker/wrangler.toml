@@ -1,0 +1,12 @@
+name = "fx-live"
+main = "src/index.js"
+compatibility_date = "2024-11-01"
+workers_dev = true
+
+# 1분마다 최저가 확인 (코드에서 평일 한국시간 08~02시만 동작)
+[triggers]
+crons = ["* * * * *"]
+
+[[kv_namespaces]]
+binding = "STATE"
+id = "__KV_ID__"   # 배포 워크플로가 자동으로 채움

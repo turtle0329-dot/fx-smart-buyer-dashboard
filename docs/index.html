@@ -91,7 +91,7 @@
     <h2>최근 일별 기록</h2>
     <div id="history"></div>
   </section>
-  <p class="meta">데이터: 하나은행 고시 매매기준율(네이버 증권)을 GitHub Actions가 약 10분마다 기록합니다. 토스뱅크 외화통장은 매매기준율을 그대로 적용하므로 거의 같지만, 고시 시점에 따라 몇십 전 차이가 날 수 있습니다.</p>
+  <p class="meta">데이터: 하나은행 고시 매매기준율(네이버 증권). 화면은 15초마다 실시간 확인하고, 하루 기록은 GitHub Actions가 약 10분마다 저장합니다. 토스뱅크 외화통장은 매매기준율을 그대로 적용하므로 거의 같지만, 고시 시점에 따라 몇십 전 차이가 날 수 있습니다.</p>
 </main>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
@@ -108,6 +108,9 @@ const store = {
 };
 
 let data = null, chart = null;
+let liveUrl = null, liveInfo = null;           // Cloudflare Worker 실시간 주소/최근 응답
+const livePts = { USD: [], JPY: [] };          // fx.json 이후에 실시간으로 받은 점
+const liveNotified = {};                       // 브라우저 알림 중복 방지
 let current = store.get("fx-tab") || "USD";
 const seenAlerts = {};
 
@@ -118,6 +121,7 @@ async function load() {
     const next = await r.json();
     checkNewAlerts(next);
     data = next;
+    mergeLive();
     render();
   } catch (e) {
     document.getElementById("updated").textContent = "데이터를 불러오지 못했습니다 (" + e.message + ")";
@@ -141,7 +145,10 @@ function render() {
   const curs = Object.keys(data.currencies || {}).sort((x, y) => order.indexOf(x) - order.indexOf(y));
   if (!curs.includes(current)) current = curs[0];
   const upd = data.updated ? new Date(data.updated * 1000).toLocaleString("ko-KR", { timeZone: "Asia/Seoul" }) : "아직 수집 전";
-  document.getElementById("updated").textContent = "마지막 수집: " + upd + " · 1분마다 새로고침";
+  const live = liveInfo && liveInfo.rates && liveInfo.rates[current];
+  document.getElementById("updated").innerHTML = live
+    ? `<span style="color:var(--low)">●</span> 실시간 · ${hm(live.ts)}:${String(new Date(live.ts * 1000).getSeconds()).padStart(2, "0")} 고시 · 15초마다 확인`
+    : "마지막 수집: " + upd + " · 1분마다 새로고침";
 
   const tabs = document.getElementById("tabs");
   tabs.innerHTML = "";
@@ -241,6 +248,76 @@ function renderHistory(cur, c) {
     : '<div class="meta">하루가 지나면 기록이 쌓입니다.</div>';
 }
 
+// ---------- 실시간 (Cloudflare Worker) ----------
+const kstDay = (ts) => new Date(ts * 1000 + 9 * 3600e3).toISOString().slice(0, 10);
+
+function summarizeInto(c) {
+  const p = c.points;
+  let lo = 0, hi = 0;
+  p.forEach(([, v], i) => { if (v < p[lo][1]) lo = i; if (v > p[hi][1]) hi = i; });
+  Object.assign(c, { open: p[0][1], last: p[p.length - 1][1], low: p[lo][1], low_ts: p[lo][0], high: p[hi][1], high_ts: p[hi][0] });
+}
+
+function mergeLive() {
+  if (!data) return;
+  data.currencies = data.currencies || {};
+  for (const cur of Object.keys(livePts)) {
+    const extra = livePts[cur];
+    if (!extra.length) continue;
+    let c = data.currencies[cur];
+    const day = kstDay(extra[extra.length - 1][0]);
+    if (!c) c = data.currencies[cur] = { history: [], alerts: [] };
+    if (c.date !== day) { // 새 날: 기록 쪽이 아직 없으면 실시간 점으로 시작
+      if (c.date && c.points && c.points.length && c.date < day) c.prev_close = c.prev_close || c.last;
+      c.date = day; c.points = []; c.alerts = [];
+    }
+    const lastTs = c.points.length ? c.points[c.points.length - 1][0] : 0;
+    for (const pt of extra) if (pt[0] > lastTs && kstDay(pt[0]) === day) c.points.push(pt);
+    if (c.points.length) summarizeInto(c);
+  }
+}
+
+async function pollLive() {
+  if (!liveUrl) return;
+  try {
+    const r = await fetch(liveUrl + "/rates", { cache: "no-store" });
+    if (!r.ok) throw new Error(r.status);
+    liveInfo = await r.json();
+    for (const [cur, q] of Object.entries(liveInfo.rates || {})) {
+      const arr = livePts[cur] || (livePts[cur] = []);
+      if (!arr.length || q.ts > arr[arr.length - 1][0]) arr.push([q.ts, q.price]);
+      if (arr.length > 400) arr.splice(0, arr.length - 400);
+      const c = data && data.currencies[cur];
+      if (c && q.prevClose) c.prev_close = q.prevClose;
+      maybeNotifyLive(cur, q);
+    }
+    mergeLive();
+    if (data) render();
+  } catch (e) {
+    liveInfo = null;
+  }
+}
+
+function maybeNotifyLive(cur, q) {
+  const c = data && data.currencies[cur];
+  if (!notifyOn() || !c || !c.points || c.points.length < 2) return;
+  const prevLow = Math.min(...c.points.map((p) => p[1]));
+  const n = liveNotified[cur];
+  const okAgain = !n || (q.ts - n.ts >= 3600 && q.price <= n.price * 0.999);
+  if (q.price < prevLow && okAgain && q.ts - c.points[0][0] >= 3600) {
+    liveNotified[cur] = { ts: q.ts, price: q.price };
+    try { new Notification(`${cur} 오늘 최저가 갱신`, { body: `${won(cur, q.price)} (${hm(q.ts)} 고시)` }); } catch {}
+  }
+}
+
+async function initLive() {
+  try {
+    const r = await fetch("data/live.json?t=" + Date.now(), { cache: "no-store" });
+    if (r.ok) liveUrl = (await r.json()).url;
+  } catch {}
+  if (liveUrl) { pollLive(); setInterval(pollLive, 15_000); }
+}
+
 // 브라우저 알림 (페이지가 열려 있을 때)
 const notifyOn = () => store.get("fx-notify") === "1" && "Notification" in window && Notification.permission === "granted";
 function paintNotifyBtn() {
@@ -269,7 +346,7 @@ document.getElementById("themeBtn").onclick = () => {
   if (data) render();
 };
 paintThemeBtn();
-load();
+load().then(initLive);
 setInterval(load, 60_000);
 </script>
 </body>
