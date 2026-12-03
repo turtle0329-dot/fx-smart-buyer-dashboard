@@ -59,7 +59,8 @@ th:first-child, td:first-child, th:nth-child(2), td:nth-child(2) { text-align:le
 th { color:var(--muted); font-weight:600; }
 .msg { background:var(--accent-soft); border-radius:12px; padding:10px 14px; margin-bottom:16px; font-size:14px; }
 .empty { color:var(--muted); text-align:center; padding:18px 0; }
-@media (max-width:640px) { form { grid-template-columns:1fr 1fr; } form button { grid-column:span 2; } }
+@media (max-width:640px) { form { grid-template-columns:1fr 1fr; } form button { grid-column:span 2; }
+  header { padding-top:30px; } .theme { top:10px; } }
 .jump { display:flex; flex-wrap:wrap; justify-content:center; gap:6px; margin:-6px 0 18px; }
 .jump a { font-size:13px; font-weight:700; color:var(--text); text-decoration:none; background:var(--card);
           border:1px solid var(--line); border-radius:999px; padding:6px 12px; }
@@ -69,7 +70,9 @@ th { color:var(--muted); font-weight:600; }
 .tools .card { margin:0; scroll-margin-top:12px; }
 .tools .wide { grid-column:1 / -1; }
 .tools form, form.row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
-.tools form input { flex:1 1 120px; width:auto; }
+.tools form input { flex:1 1 100px; width:auto; min-width:0; }
+.tools form button { flex:0 0 auto; }
+.scroll th, .scroll td { white-space:nowrap; }
 .tools form select { flex:0 0 auto; width:auto; }
 .calc-out { margin-top:12px; font-size:14px; line-height:1.7; min-height:3.4em; }
 .calc-out b { font-size:22px; font-weight:800; font-variant-numeric:tabular-nums; }
@@ -88,6 +91,9 @@ button.ghost { background:transparent; color:var(--muted); border:1px solid var(
 .advice { white-space:pre-line; font-size:14px; background:var(--accent-soft); border-radius:12px; padding:12px 14px; margin-top:12px; }
 .scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; }
 .scroll table { min-width:560px; }
+.theme { position:absolute; top:18px; right:16px; background:var(--card); color:var(--text); border:1px solid var(--line);
+         padding:6px 12px; font-size:13px; border-radius:999px; }
+main { position:relative; }
 .note { font-size:12px; color:var(--muted); margin-top:8px; }
 """
 
@@ -249,7 +255,12 @@ def render(plan: dict | None, cfg, error: str | None, msg: str, ext: dict | None
             '<meta name="viewport" content="width=device-width, initial-scale=1"><title>내 환전 계획</title>'
             '<script>try{var t=localStorage.getItem("fx-theme2");if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>'
             f"<style>{CSS}</style></head><body><div class=band></div><main>")
-    top = ('<header><h1>내 환전 계획</h1><div class="sub">과거 환율 위치 + 뉴스 분석 + 원금 기준</div></header>'
+    top = ('<button class="theme" id="themeBtn" type="button">🌙 다크</button>'
+           '<script>(function(){var b=document.getElementById("themeBtn"),r=document.documentElement;'
+           'function p(){b.textContent=r.dataset.theme==="dark"?"☀️ 라이트":"🌙 다크";}p();'
+           'b.onclick=function(){r.dataset.theme=r.dataset.theme==="dark"?"light":"dark";'
+           'try{localStorage.setItem("fx-theme2",r.dataset.theme);}catch(e){}p();};})();</script>'
+           '<header><h1>내 환전 계획</h1><div class="sub">과거 환율 위치 + 뉴스 분석 + 원금 기준</div></header>'
            '<nav class="modes"><div class="pills"><a href="/">📈 실시간 환율</a>'
            '<a class="on" href="/plan" aria-current="page">🧭 반자동 환전</a></div></nav>')
     top += '<nav class="jump">' + "".join(f'<a href="#{k}">{v}</a>' for k, v in JUMP) + "</nav>"
