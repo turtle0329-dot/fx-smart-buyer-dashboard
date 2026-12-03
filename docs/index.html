@@ -303,6 +303,13 @@ function segDonut(frac, label, valText) {
   </svg>`;
 }
 
+// 오늘 범위 안 위치(0~1). 하루 초반처럼 범위가 좁으면 환율의 0.3%를 최소 폭으로 사용
+const MIN_SPAN = 0.003;
+function todayPos(c) {
+  const span = Math.max(c.high - c.low, c.last * MIN_SPAN);
+  return Math.max(0, Math.min(1, (c.last - c.low) / span));
+}
+
 function renderSummary(cur, c) {
   let d = 0, chg = "";
   if (c.prev_close) {
@@ -311,7 +318,7 @@ function renderSummary(cur, c) {
     chg = `<div class="pct-small ${d >= 0 ? "up" : "down"}">${d >= 0 ? "+" : ""}${d.toFixed(2)}%<small>${d >= 0 ? "▲" : "▼"} ${Math.abs(diff).toFixed(2)}원</small></div>`;
   }
   const span = c.high - c.low;
-  const pos = span > 0 ? (c.last - c.low) / span : 0;
+  const pos = todayPos(c);
   const title = cur === "JPY" ? "엔화 환율" : "달러 환율";
   document.getElementById("summary").innerHTML = `
     <h2>${title}</h2>
@@ -341,7 +348,7 @@ function squares(frac, gray) {
 
 function renderGlance(cur, c) {
   const span = c.high - c.low;
-  const pos = span > 0 ? (c.last - c.low) / span : 0;
+  const pos = todayPos(c);
   const p120 = c.range120 ? c.range120.percentile : null;
   const cheapScore = p120 == null ? 1 - pos : (1 - pos) * 0.4 + (1 - p120) * 0.6;   // 1에 가까울수록 싼 편
   const verdict = cheapScore >= 0.7 ? "지금은 싼 편이에요" : cheapScore >= 0.4 ? "보통 수준이에요" : "지금은 비싼 편이에요";
