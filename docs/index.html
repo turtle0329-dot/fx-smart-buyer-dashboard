@@ -318,20 +318,20 @@ function renderSummary(cur, c) {
     <div class="price-big"><span class="price" id="priceNow">${won(cur, c.last)}</span>${cur === "JPY" ? '<span class="seg-cap"> (100엔)</span>' : ""}</div>
     ${chg}
     ${pos <= 0.1 && span > 0 ? '<div><span class="near">지금 오늘 최저가 근처</span></div>' : ""}
-    ${segDonut(pos, "오늘 최저가보다", (c.last - c.low) * unit(cur) < 0.005 ? "최저가" : "+" + num(cur, c.last - c.low) + "원")}
-    <div class="seg-cap">파란 부분이 적을수록 오늘 최저가에 가까움</div>`;
+    ${c.prev_close ? `${segDonut(Math.min(Math.abs(d), 1), "전일 대비", (d >= 0 ? "+" : "") + d.toFixed(2) + "%")}
+    <div class="seg-cap">${d >= 0 ? "어제보다 비쌈" : "어제보다 쌈"} · 전일 ${won(cur, c.prev_close)}</div>` : ""}`;
 
   const p120 = c.range120 ? c.range120.percentile : null;
   const g120 = p120 == null ? "" : `<div>${segDonut(p120, "최근 120일 위치", `${Math.round(p120 * 100)}%`)}
       <span class="tag">120일 위치</span>
       <div class="g-desc">낮을수록 싼 편<small>${won(cur, c.range120.low)} ~ ${won(cur, c.range120.high)}</small></div></div>`;
-  const gPrev = !c.prev_close ? "" : `<div>${segDonut(Math.min(Math.abs(d), 1), "전일 대비", (d >= 0 ? "+" : "") + d.toFixed(2) + "%")}
-      <span class="tag ${d >= 0 ? "gray" : ""}">전일 대비</span>
-      <div class="g-desc">${d >= 0 ? "어제보다 비쌈" : "어제보다 쌈"}<small>전일 ${won(cur, c.prev_close)}</small></div></div>`;
+  const gToday = `<div>${segDonut(pos, "오늘 최저가보다", (c.last - c.low) * unit(cur) < 0.005 ? "최저가" : "+" + num(cur, c.last - c.low) + "원")}
+      <span class="tag">오늘 위치</span>
+      <div class="g-desc">파란 부분이 적을수록 최저가 근처<small>${won(cur, c.low)} ~ ${won(cur, c.high)}</small></div></div>`;
   document.getElementById("gauges2").innerHTML = `
     <p class="card-title">위치 게이지</p>
-    <p class="card-sub">파란 부분이 적을수록 싼 편 · 오늘 범위 ${won(cur, c.low)} ~ ${won(cur, c.high)}</p>
-    <div class="gauge-pair">${g120}${gPrev}</div>`;
+    <p class="card-sub">파란 부분이 적을수록 싼 편</p>
+    <div class="gauge-pair">${g120}${gToday}</div>`;
 }
 
 function squares(frac, gray) {
