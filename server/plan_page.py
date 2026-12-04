@@ -258,10 +258,8 @@ button.link { background:transparent; color:var(--muted); font-size:13px; font-w
 .assist[hidden] { display:none; }
 [data-theme="dark"] .assist { box-shadow:0 12px 40px rgba(0,0,0,.6); border:1px solid var(--line); }
 @keyframes pop { from { opacity:0; transform:scale(.94) translateY(6px); } to { opacity:1; transform:none; } }
-.assist-h { display:flex; align-items:center; justify-content:space-between; padding:0 2px 8px 4px; }
+.assist-h { padding:2px 4px 8px; }
 .assist-h b { font-size:15px; }
-.assist-x { background:transparent; color:var(--muted); padding:2px; }
-.assist-x svg { width:20px; height:20px; display:block; }
 .chat { flex:1 1 auto; min-height:48px; display:flex; flex-direction:column; gap:6px; overflow-y:auto; margin:0 -2px 8px; padding:0 2px; }
 .chat-tip { margin:6px 0 4px; text-align:center; color:var(--muted); font-size:12px; line-height:1.7; }
 .chat-tip:not(:only-child) { display:none; }
@@ -394,8 +392,7 @@ def _assist_fab(x: dict | None = None) -> str:
     return f"""<script>window.FXR={rates};</script><button type="button" class="fab" id="fab" aria-label="채팅 열기" aria-expanded="false" aria-controls="assist">
       <span class="fab-chat">{ICON["chat"]}</span><span class="fab-x">{ICON["close"]}</span></button>
     <section class="assist" id="assist" role="dialog" aria-label="채팅" hidden>
-      <div class="assist-h"><b>채팅</b>
-        <button type="button" class="assist-x" id="assist-x" aria-label="닫기">{ICON["close"]}</button></div>
+      <div class="assist-h"><b>채팅</b></div>
       <div class="chat" id="chat" aria-live="polite"><div class="chat-tip">100엔 → 환율 계산 · 30000엔 샀어 → 기록<br>토스 완료 화면은 카메라로 올려요</div></div>
       <div class="chips">{chips}</div>
       <div class="calc-hint" id="calc-hint" hidden></div>
@@ -627,7 +624,7 @@ ASSIST_JS = r"""(function(){
   var fab=document.getElementById("fab"),box=document.getElementById("assist");
   function openBox(o){box.hidden=!o;fab.setAttribute("aria-expanded",o?"true":"false");fab.setAttribute("aria-label",o?"채팅 닫기":"채팅 열기");
     try{sessionStorage.setItem("fx-chat-open",o?"1":"");}catch(e){}if(o){chat.scrollTop=chat.scrollHeight;if(innerWidth>640)inp.focus();}}
-  fab.onclick=function(){openBox(box.hidden);};document.getElementById("assist-x").onclick=function(){openBox(false);};
+  fab.onclick=function(){openBox(box.hidden);};
   document.addEventListener("keydown",function(e){if(e.key==="Escape"&&!box.hidden)openBox(false);});
   var KEY="fx-chat",log=[];try{log=JSON.parse(sessionStorage.getItem(KEY)||"[]");}catch(e){}
   function save(){try{sessionStorage.setItem(KEY,JSON.stringify(log.slice(-30)));}catch(e){}}
