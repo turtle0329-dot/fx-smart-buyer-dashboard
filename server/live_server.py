@@ -226,6 +226,18 @@ def daily_extras(plan: dict, now: dt.datetime) -> None:
         telegram.send(m)
 
 
+def send_backup(reason: str) -> None:
+    """개인 기록(환전 기록·상태·설정·금리 일정)을 zip으로 묶어 텔레그램으로 보낸다."""
+    cfg_path = Path(os.environ.get("FX_CONFIG", ledger.DATA / "config.yaml"))
+    files = [ledger.PURCHASES, ledger.STATE, cfg_path, ledger.DATA / "cb_calendar.yaml"]
+    with _plan_lock:  # 기록 중간에 묶이지 않게
+        name, data, names = extras.make_backup(files, dt.datetime.now(KST))
+    if not names:
+        telegram.send("백업할 기록 파일이 아직 없어요.")
+        return
+    telegram.send_document(name, data, f"🗂 {reason}\n담긴 파일: {', '.join(names)}\n\n{extras.RESTORE_HELP}")
+
+
 def _leftover_cmd(text: str) -> str:
     parts = text.split()
     try:
@@ -471,10 +483,15 @@ def plan_loop() -> None:
                 for cur, (price, _ts) in quotes.items():
                     _send_prompts(cur, price, f"{cur} 이번 주 남은 환전 금액 (금요일 알림)")
                 st["last_friday"] = week
+            backup = now.weekday() == 6 and now.hour >= 21 and st.get("last_backup") != week
+            if backup:
+                st["last_backup"] = week
             with _plan_lock:
                 fresh = ledger.load_state()
-                fresh.update({k: st[k] for k in ("last_morning", "last_friday") if k in st})
+                fresh.update({k: st[k] for k in ("last_morning", "last_friday", "last_backup") if k in st})
                 ledger.save_state(fresh)
+            if backup:
+                send_backup("주간 자동 백업 (매주 일요일 21시)")
             daily_extras(plan, now)
         except Exception as e:  # noqa: BLE001
             print(f"[plan] 루프 오류: {e}", flush=True)
@@ -553,6 +570,8 @@ def telegram_loop() -> None:
                     telegram.send(_report_cmd(text))
                 elif cmd == "/leftover":
                     telegram.send(_leftover_cmd(text))
+                elif cmd == "/backup":
+                    send_backup("요청하신 백업")
                 elif ev["kind"] == "photo":  # 읽는 데 시간이 걸리니 따로 처리 (다른 명령이 막히지 않게)
                     telegram.send("📷 캡처를 읽는 중이에요… (보통 10~30초)")
                     threading.Thread(target=handle_photo, args=(ev["file_id"], ev.get("caption", "")),
@@ -563,7 +582,7 @@ def telegram_loop() -> None:
                     amt = extras.parse_amount(text)
                     telegram.send(extras.calc_text(*amt, _current(), _avg_rates()) if amt else
                                   "금액을 '3500엔', '$25', '5만원' 처럼 보내면 환산해 드려요.\n"
-                                  "명령: 뉴스 · 계획 · 리포트 · 알림 · 도움말 (앞에 / 없이 보내도 돼요)")
+                                  "명령: 뉴스 · 계획 · 리포트 · 알림 · 백업 · 도움말 (앞에 / 없이 보내도 돼요)")
             except Exception as e:  # noqa: BLE001
                 print(f"[telegram] 처리 실패: {e}", flush=True)
 

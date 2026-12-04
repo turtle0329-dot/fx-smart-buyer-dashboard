@@ -11,7 +11,10 @@
 from __future__ import annotations
 
 import datetime as dt
+import io
 import re
+import zipfile
+from pathlib import Path
 
 from .ledger import Purchase
 from .rates import fmt
@@ -41,11 +44,12 @@ ALIASES = {
     "알림": "/alert", "알림목록": "/alert", "alert": "/alert",
     "도움말": "/help", "help": "/help", "사용법": "/help", "명령어": "/help", "?": "/help",
     "남은엔화": "/leftover", "기록": "/bought", "토스": "/toss", "환전": "/toss",
+    "백업": "/backup", "backup": "/backup",
 }
 BOT_COMMANDS = [  # 텔레그램 입력창의 / 메뉴에 보이는 목록
     ("plan", "이번 주 환전 계획"), ("news", "국제 정세·오늘의 브리핑"), ("alert", "목표 환율 알림 (예: /alert JPY 900)"),
     ("toss", "토스 앱 열기"), ("report", "월간 절약 리포트"), ("leftover", "여행 후 남은 엔화"), ("bought", "환전 직접 기록"),
-    ("help", "사용법"),
+    ("backup", "기록 백업 파일 받기"), ("help", "사용법"),
 ]
 
 
@@ -302,3 +306,21 @@ def leftover_sell_signal(leftover: dict | None, rate: float, percentile: float, 
             f"  {leftover['amount']:,.0f}엔 = 지금 {leftover['amount'] * rate:,.0f}원 ({fmt('JPY', rate)})\n"
             f"  최근 120일 중 {_pos(percentile)}로 비싼 편입니다.\n"
             "  토스에서 원화로 바꾸셨으면 /leftover 0")
+
+
+# ---------- 백업 ----------
+
+RESTORE_HELP = ("복원 방법: 새 서버에 설치한 뒤 이 파일을 올리고 아래 한 줄 실행\n"
+                "sudo python3 -m zipfile -e fx-backup-*.zip /var/lib/fx-live && "
+                "sudo chown -R nobody:nogroup /var/lib/fx-live && sudo systemctl restart fx-live")
+
+
+def make_backup(files: list[Path], now: dt.datetime) -> tuple[str, bytes, list[str]]:
+    """있는 파일만 zip으로 묶는다 → (파일 이름, 내용, 담긴 이름들)."""
+    buf, names = io.BytesIO(), []
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for f in files:
+            if f.is_file() and f.name not in names:
+                z.write(f, f.name)
+                names.append(f.name)
+    return f"fx-backup-{now:%Y%m%d}.zip", buf.getvalue(), names

@@ -81,3 +81,23 @@ def test_korean_aliases():
     assert extras.normalize_command("/plan") == "/plan"
     assert extras.normalize_command("3500엔") == "3500엔"
     assert extras.normalize_command("안녕") == "안녕"
+
+
+def test_make_backup(tmp_path):
+    import datetime as dt
+    import io
+    import zipfile
+    from fxbuyer import extras
+    (tmp_path / "purchases.csv").write_text("date,goal\n2026-12-01,여행\n", encoding="utf-8")
+    (tmp_path / "state.json").write_text("{}", encoding="utf-8")
+    name, data, names = extras.make_backup(
+        [tmp_path / "purchases.csv", tmp_path / "state.json", tmp_path / "없음.yaml"], dt.datetime(2026, 12, 6, 21))
+    assert name == "fx-backup-20261206.zip"
+    assert names == ["purchases.csv", "state.json"]
+    z = zipfile.ZipFile(io.BytesIO(data))
+    assert z.read("purchases.csv").decode() == "date,goal\n2026-12-01,여행\n"
+
+
+def test_backup_alias():
+    from fxbuyer import extras
+    assert extras.normalize_command("백업") == "/backup"

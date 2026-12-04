@@ -27,6 +27,16 @@ def send(text: str) -> None:
               disable_web_page_preview=True)
 
 
+def send_document(filename: str, data: bytes, caption: str = "") -> None:
+    """파일 보내기 (백업용)."""
+    if not enabled():
+        return
+    r = requests.post(API.format(token=os.environ["TELEGRAM_BOT_TOKEN"], method="sendDocument"),
+                      data={"chat_id": os.environ["TELEGRAM_CHAT_ID"], "caption": caption[:1000]},
+                      files={"document": (filename, data, "application/zip")}, timeout=60)
+    r.raise_for_status()
+
+
 def fetch_commands(offset: int | None) -> tuple[list[str], int | None]:
     """내 chat에서 온 새 텍스트 메시지와 다음 offset을 돌려준다."""
     if not enabled():
