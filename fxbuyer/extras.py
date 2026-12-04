@@ -248,7 +248,7 @@ def monthly_report(purchases: list[Purchase], daily: dict[str, list[tuple[dt.dat
 def won(saved: float) -> str:
     if abs(saved) < 1:
         return "차이 없음"
-    return f"{saved:,.0f}원 아낌 👍" if saved > 0 else f"{-saved:,.0f}원 더 씀"
+    return f"{saved:,.0f}원 아낌" if saved > 0 else f"{-saved:,.0f}원 더 씀"
 
 
 # ---------- ④ 급변 알림 ----------
