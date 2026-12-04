@@ -234,8 +234,36 @@ main .theme, body.tabbed .theme { position:static; width:40px; height:40px; padd
 button.link { background:transparent; color:var(--muted); font-size:13px; font-weight:600; padding:8px; }
 .logout { margin-top:4px; }
 /* 도우미 (텔레그램 대신 앱에서) */
-.chat { display:flex; flex-direction:column; gap:8px; max-height:340px; overflow-y:auto; margin:4px 0 12px; }
-.chat:empty { display:none; }
+.fab { position:fixed; right:16px; bottom:calc(20px + env(safe-area-inset-bottom)); z-index:40; width:56px; height:56px; padding:0;
+       border-radius:18px; background:var(--accent-soft); color:var(--accent); display:flex; align-items:center; justify-content:center;
+       box-shadow:0 6px 18px rgba(25,31,40,.16), 0 1px 3px rgba(25,31,40,.08); transition:transform .15s; }
+.fab:active { transform:scale(.94); }
+.fab svg { width:30px; height:30px; stroke-width:2.2; }
+.fab .fab-x { display:none; }
+.fab[aria-expanded="true"] .fab-chat { display:none; }
+.fab[aria-expanded="true"] .fab-x { display:flex; }
+.fab[aria-expanded="true"] .fab-x svg { width:24px; height:24px; }
+[data-theme="dark"] .fab { box-shadow:0 6px 18px rgba(0,0,0,.5); }
+.assist { position:fixed; right:16px; bottom:calc(88px + env(safe-area-inset-bottom)); z-index:41; width:min(380px, calc(100vw - 24px));
+          height:min(560px, calc(100dvh - 180px)); background:var(--card); border-radius:20px; display:flex; flex-direction:column;
+          box-shadow:0 12px 40px rgba(25,31,40,.22); padding:16px 16px 14px; transform-origin:bottom right; animation:pop .18s ease-out; }
+.assist[hidden] { display:none; }
+[data-theme="dark"] .assist { box-shadow:0 12px 40px rgba(0,0,0,.6); border:1px solid var(--line); }
+@keyframes pop { from { opacity:0; transform:scale(.92) translateY(8px); } to { opacity:1; transform:none; } }
+.assist-h { display:flex; align-items:flex-start; gap:8px; margin-bottom:10px; }
+.assist-h > div { flex:1; display:flex; flex-direction:column; gap:2px; }
+.assist-h b { font-size:17px; }
+.assist-x { background:transparent; color:var(--muted); padding:4px; }
+.assist-x svg { width:22px; height:22px; display:block; }
+.chat { flex:1; min-height:0; display:flex; flex-direction:column; gap:8px; overflow-y:auto; margin:0 -4px 10px; padding:0 4px; }
+.assist form.say { display:flex; gap:8px; align-items:center; }
+.assist form.say input { flex:1; min-width:0; height:42px; border-radius:12px; }
+.assist form.say > button { flex:none; width:42px; height:42px; padding:0; border-radius:12px; display:flex; align-items:center; justify-content:center; }
+.assist form.say > button svg { width:20px; height:20px; }
+@media (max-width:640px) {
+  .fab { right:14px; bottom:calc(78px + env(safe-area-inset-bottom)); }
+  .assist { right:12px; bottom:calc(144px + env(safe-area-inset-bottom)); height:min(540px, calc(100dvh - 220px)); }
+}
 .bub { max-width:88%; padding:9px 13px; border-radius:16px; font-size:14px; line-height:1.5; white-space:pre-line; word-break:keep-all; overflow-wrap:anywhere; }
 .bub.me { align-self:flex-end; background:var(--accent); color:#fff; border-bottom-right-radius:6px; }
 .bub.bot { align-self:flex-start; background:var(--track); border-bottom-left-radius:6px; }
@@ -246,7 +274,6 @@ button.link { background:transparent; color:var(--muted); font-size:13px; font-w
 .chips { display:flex; gap:6px; overflow-x:auto; margin-bottom:10px; scrollbar-width:none; }
 .chips::-webkit-scrollbar { display:none; }
 .chips button { flex:none; background:transparent; color:var(--text); border:1px solid var(--line); border-radius:999px; padding:6px 12px; font-size:13px; font-weight:600; }
-.tools form.say { flex-wrap:nowrap; }
 .say .cam { flex:none; display:inline-flex; align-items:center; justify-content:center; width:42px; height:42px; border-radius:12px; background:var(--track); color:var(--text); cursor:pointer; }
 .say .cam svg { width:22px; height:22px; }
 .actbar { display:flex; flex-direction:column; gap:10px; }
@@ -280,6 +307,9 @@ ICON = {
     "calc": _svg('<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8.5 12h.01M12 12h.01M15.5 12h.01M8.5 16h.01M12 16h.01M15.5 16h.01"/>'),
     "alerts": _svg('<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>'),
     "report": _svg('<path d="M4 20h16M7 16v-5M12 16V7M17 16v-8"/>'),
+    "chat": _svg('<path d="M12 3.5a8.5 8.5 0 1 0 4.2 15.9l3.8 1.1-1.1-3.6A8.5 8.5 0 0 0 12 3.5z"/><path d="M8.6 12.6a4 4 0 0 0 6.8 0" stroke-width="2.4"/>'),
+    "close": _svg('<path d="M6 6l12 12M18 6L6 18"/>'),
+    "send": _svg('<path d="M4 12l16-8-6 16-2.5-6.5z"/><path d="M11.5 13.5L20 4"/>'),
     "camera": _svg('<path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>'),
     "moon": _svg('<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>'),
     "sun": _svg('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'),
@@ -362,17 +392,20 @@ def _calc_card(x: dict) -> str:
       a.addEventListener("input",go);c.addEventListener("change",go);}})();</script></section>"""
 
 
-def _assist_card(x: dict) -> str:
-    """텔레그램에서 하던 일(기록·캡처·계산·명령)을 앱 안에서."""
+def _assist_fab() -> str:
+    """오른쪽 아래 작은 대화 버튼 → 눌러서 여는 도우미 (텔레그램에서 하던 기록·캡처·계산·명령)."""
     chips = "".join(f'<button type="button" data-say="{c}">{c}</button>'
                     for c in ("수익", "계획", "뉴스", "리포트", "백업", "도움말"))
-    return f"""<section class="card" id="assist"><p class="card-title">도우미</p>
-      <p class="card-sub">"30000엔 샀어"처럼 보내면 기록, 금액만 보내면 계산해요. 토스 완료 화면은 캡처를 올리세요</p>
-      <div class="chat" id="chat" aria-live="polite"></div>
+    return f"""<button type="button" class="fab" id="fab" aria-label="도우미 열기" aria-expanded="false" aria-controls="assist">
+      <span class="fab-chat">{ICON["chat"]}</span><span class="fab-x">{ICON["close"]}</span></button>
+    <section class="assist" id="assist" role="dialog" aria-label="도우미" hidden>
+      <div class="assist-h"><div><b>도우미</b><span class="small">기록 · 환율 계산 · 캡처 읽기</span></div>
+        <button type="button" class="assist-x" id="assist-x" aria-label="닫기">{ICON["close"]}</button></div>
+      <div class="chat" id="chat" aria-live="polite"><div class="bub bot hello">무엇을 도와드릴까요?\n토스 완료 화면은 📷로 올려 주세요.</div></div>
       <div class="chips">{chips}</div>
-      <form class="say" id="say-f"><input id="say" placeholder="30000엔 샀어 · 3500엔 · 수익" autocomplete="off" enterkeyhint="send">
+      <form class="say" id="say-f"><input id="say" placeholder="30000엔 샀어 · 3500엔" autocomplete="off" enterkeyhint="send">
         <label class="cam" aria-label="캡처 올리기">{ICON["camera"]}<input type="file" accept="image/*" id="cap" hidden></label>
-        <button>보내기</button></form>
+        <button aria-label="보내기">{ICON["send"]}</button></form>
       <script>{ASSIST_JS}</script></section>"""
 
 
@@ -560,12 +593,17 @@ def _tools(x: dict | None) -> str:
     if not x:
         return ""
     return ('<h2 class="section-h" id="tools">생활 도구</h2><div class="tools">'
-            + _assist_card(x) + _calc_card(x) + _alerts_card(x) + _app_card(x) + _move_card(x)
+            + _calc_card(x) + _alerts_card(x) + _app_card(x) + _move_card(x)
             + _leftover_card(x) + _report_card(x) + "</div>")
 
 
 ASSIST_JS = r"""(function(){
   var chat=document.getElementById("chat"),f=document.getElementById("say-f"),inp=document.getElementById("say"),cap=document.getElementById("cap");
+  var fab=document.getElementById("fab"),box=document.getElementById("assist");
+  function openBox(o){box.hidden=!o;fab.setAttribute("aria-expanded",o?"true":"false");fab.setAttribute("aria-label",o?"도우미 닫기":"도우미 열기");
+    try{sessionStorage.setItem("fx-chat-open",o?"1":"");}catch(e){}if(o){chat.scrollTop=chat.scrollHeight;if(innerWidth>640)inp.focus();}}
+  fab.onclick=function(){openBox(box.hidden);};document.getElementById("assist-x").onclick=function(){openBox(false);};
+  document.addEventListener("keydown",function(e){if(e.key==="Escape"&&!box.hidden)openBox(false);});
   var KEY="fx-chat",log=[];try{log=JSON.parse(sessionStorage.getItem(KEY)||"[]");}catch(e){}
   function save(){try{sessionStorage.setItem(KEY,JSON.stringify(log.slice(-30)));}catch(e){}}
   function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e;}
@@ -580,6 +618,7 @@ ASSIST_JS = r"""(function(){
     return b;
   }
   log.forEach(function(m){bubble(m,false);});
+  try{if(sessionStorage.getItem("fx-chat-open")==="1")openBox(true);}catch(e){}  // 기록 후 새로고침해도 열린 채로
   function post(url,body,type){return fetch(url,{method:"POST",credentials:"same-origin",headers:{"Content-Type":type||"application/json","Accept":"application/json"},body:body})
     .then(function(r){if(r.status===401){location.reload();throw new Error("login");}return r.json();});}
   function done(replies,w){w.remove();var changed=false;
@@ -627,7 +666,7 @@ PUSH_JS = r"""(function(){
   });
 })();"""
 
-TABS = [("plan", "계획"), ("world", "정세"), ("calc", "도우미"), ("alerts", "알림"), ("report", "리포트")]
+TABS = [("plan", "계획"), ("world", "정세"), ("calc", "계산기"), ("alerts", "알림"), ("report", "리포트")]
 
 APP_JS = """<script>
 (function(){
@@ -659,7 +698,7 @@ APP_JS = """<script>
   // 폰: 아래 탭을 누르면 그 탭의 카드만 보임 (PC는 전체 표시)
   var tabs = document.querySelectorAll(".tabbar a");
   var MAP = {curpick:"plan", plan:"plan", leftover:"plan", autorec:"plan", record:"plan", history:"plan", logout:"plan", world:"world", move:"world",
-             calc:"calc", assist:"calc", alerts:"alerts", appnoti:"alerts", act:"plan", report:"report"};
+             calc:"calc", alerts:"alerts", appnoti:"alerts", act:"plan", report:"report"};
   var mq = matchMedia("(max-width: 640px)"), cur = "plan";
   Object.keys(MAP).forEach(function(id){ var el = document.getElementById(id); if (el) el.setAttribute("data-sec", MAP[id]); });
   var cp = document.getElementById("curpick"); if (cp) cp.setAttribute("data-sec", "plan world");  // 계획·정세 탭에 전환 버튼
@@ -776,7 +815,7 @@ def _app_chrome() -> str:
     tabbar = ('<nav class="tabbar">' + "".join(f'<a href="#{k}" data-tab="{k}">{ICON[k]}{t}</a>' for k, t in TABS) + "</nav>")
     logout = ('<form class="logout" id="logout" method="post" action="/plan/logout">'
               '<button class="link">로그아웃</button></form>')
-    return install, tabbar + logout + APP_JS
+    return install, tabbar + logout + _assist_fab() + APP_JS
 
 
 def render(plan: dict | None, cfg, error: str | None, msg: str, ext: dict | None = None) -> str:
