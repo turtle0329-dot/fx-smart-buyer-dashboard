@@ -327,6 +327,9 @@ def record_text(text: str, source: str) -> str:
 
     cur, foreign, clk = r["currency"], r["foreign"], r.get("clock")
     day = today.isoformat()
+    # 오늘 같은 통화·금액 기록이 실제로 있는지 (없으면 '처리함' 표시가 남아 있어도 중복이 아님)
+    on_ledger = sum(1 for p in ledger.load_purchases()
+                    if p.date == today and p.currency == cur and abs(p.foreign_amount - foreign) <= foreign * 0.005)
 
     def seen(st):
         """중복 판단: ① 완전히 같은 내용이 30분 안에 다시 옴  ② 캡처 시각까지 같은 같은 금액 기록.
@@ -334,8 +337,8 @@ def record_text(text: str, source: str) -> str:
         now = time.time()
         lst = [x for x in st.get("hook_seen", []) if now - x[1] < 1800]
         recent = [x for x in st.get("recent_auto", []) if x.get("day") == day]
-        dup = any(x[0] == key for x in lst) or (clk is not None and any(
-            x["cur"] == cur and abs(x["foreign"] - foreign) < 1e-6 and x.get("clock") == clk for x in recent))
+        dup = on_ledger > 0 and (any(x[0] == key for x in lst) or (clk is not None and any(
+            x["cur"] == cur and abs(x["foreign"] - foreign) < 1e-6 and x.get("clock") == clk for x in recent)))
         if not dup:
             st["hook_seen"] = (lst + [[key, now]])[-50:]
             st["recent_auto"] = (recent + [{"day": day, "cur": cur, "foreign": foreign, "clock": clk}])[-50:]
@@ -346,10 +349,8 @@ def record_text(text: str, source: str) -> str:
         if source != "알림":
             telegram.send(f"같은 캡처(같은 시각{' ' + clk if clk else ''})로 이미 기록했어요.")
         return "duplicate"
-    same_before = sum(1 for p in ledger.load_purchases()
-                      if p.date == today and p.currency == cur and abs(p.foreign_amount - foreign) <= foreign * 0.005)
     # 오늘 같은 금액 기록이 있는데 그게 자동 기록(다른 시각)이 아니면 버튼·직접 기록과 겹쳤을 수 있음 → 기록은 하고 알림
-    warn = same_before > same_auto
+    warn = on_ledger > same_auto
     with _plan_lock:
         msg = planner.record(cfg, cur, foreign, r["rate"])
     note = "\n(환율 정보가 없어서 지금 고시 환율로 계산했어요)" if r.get("estimated") else ""

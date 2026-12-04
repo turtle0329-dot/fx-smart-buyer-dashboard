@@ -79,3 +79,12 @@ def test_same_amount_different_capture_time(env, monkeypatch):
     assert L.record_text(screen.format(t="3:18", r="820.61") + " ", "캡처") == "duplicate"  # 같은 캡처
     assert L.record_text("U+ 3:18 12 JPY 샀어요 환전 금액 98원 → 12 JPY 적용 환율 820.62원", "캡처") == "duplicate"
     assert len(ledger.load_purchases()) == 2
+
+
+def test_stale_mark_without_record_is_not_duplicate(env):
+    text = "U+ 3:18 12 JPY 샀어요 환전 금액 98원 → 12 JPY 적용 환율 820.61원"
+    import hashlib, time
+    key = hashlib.sha256(" ".join(text.split()).encode()).hexdigest()[:16]
+    L._mutate_state(lambda st: st.__setitem__("hook_seen", [[key, time.time()]]))  # 예전 코드가 남긴 표시
+    assert L.record_text(text, "캡처") == "recorded"
+    assert L.record_text(text, "캡처") == "duplicate"
