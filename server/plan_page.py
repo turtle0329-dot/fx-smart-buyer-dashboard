@@ -95,8 +95,29 @@ button.ghost { background:transparent; color:var(--muted); border:1px solid var(
          padding:6px 12px; font-size:13px; border-radius:999px; }
 main { position:relative; }
 .tabbar { display:none; }
-.toss-btn { display:inline-block; margin-top:10px; background:#3182f6; color:#fff !important; font-weight:800;
-            font-size:14px; text-decoration:none; padding:9px 16px; border-radius:12px; }
+.toss-btn { display:inline-flex; align-items:center; gap:6px; margin-top:12px; background:#3182f6; color:#fff !important;
+            font-weight:700; font-size:15px; text-decoration:none; padding:11px 18px; border-radius:14px;
+            box-shadow:0 4px 14px rgba(49,130,246,.28); letter-spacing:-.2px; }
+.toss-btn span { font-size:18px; line-height:1; }
+.toss-btn:active { transform:scale(.97); background:#1b64da; }
+.tp { max-width:420px; margin:0 auto; padding:28px 4px calc(110px + env(safe-area-inset-bottom)); }
+.tp-cap { color:var(--muted); font-size:14px; font-weight:600; }
+.tp-h { font-size:24px; font-weight:800; letter-spacing:-.6px; margin:6px 0 26px; line-height:1.35; }
+.tp-card { background:var(--card); border-radius:22px; padding:22px 20px; }
+.tp-lbl { color:var(--muted); font-size:14px; }
+.tp-amt { font-size:38px; font-weight:800; letter-spacing:-1.2px; font-variant-numeric:tabular-nums; margin:4px 0 2px; }
+.tp-sub { color:var(--muted); font-size:15px; }
+.tp-copy { margin-top:16px; background:var(--bg); color:var(--text); border-radius:12px; padding:10px 14px; font-size:14px; font-weight:700; }
+.tp-steps { list-style:none; padding:0; margin:22px 0 0; counter-reset:s; }
+.tp-steps li { counter-increment:s; display:flex; gap:12px; align-items:flex-start; padding:9px 0; font-size:15px; color:var(--text); }
+.tp-steps li::before { content:counter(s); flex:none; width:24px; height:24px; border-radius:50%; background:rgba(49,130,246,.14);
+                       color:#3182f6; font-size:13px; font-weight:800; display:grid; place-items:center; }
+.tp-bottom { position:fixed; left:0; right:0; bottom:0; padding:12px 16px calc(14px + env(safe-area-inset-bottom));
+             background:linear-gradient(to top, var(--bg) 70%, transparent); }
+.tp-go { display:block; max-width:420px; margin:0 auto; text-align:center; background:#3182f6; color:#fff !important; font-size:17px;
+         font-weight:700; text-decoration:none; padding:17px; border-radius:16px; letter-spacing:-.3px; }
+.tp-go:active { background:#1b64da; }
+.tp-alt { text-align:center; font-size:13px; color:var(--muted); margin-top:10px; }
 .curpick { display:none; }
 .install { display:none; align-items:center; gap:10px; background:var(--card); border:1px solid var(--line);
            border-radius:14px; padding:10px 12px; margin-bottom:14px; font-size:13px; }
@@ -184,7 +205,7 @@ def _goal_card(g: dict) -> str:
         action = (f'<div class="big">{g["buy_krw"]:,.0f}원</div>'
                   f'<div class="small">≈ {g["buy_foreign"]:,.0f} {cur} · 이번 주 남은 권장 금액<br>'
                   f'오늘 최저가 신호가 오면 텔레그램으로 알려드려요</div>'
-                  f'<a class="toss-btn" href="/go/toss?{q}">📱 토스에서 환전하기</a>')
+                  f'<a class="toss-btn" href="/go/toss?{q}">토스에서 환전하기 <span>›</span></a>')
     elif g["buy_krw"] is not None:
         action = '<div class="big">0원</div><div class="small">이번 주 권장 금액을 모두 환전했어요</div>'
     else:
@@ -490,24 +511,23 @@ def toss_page(cur: str, foreign: str, krw: str) -> str:
         f, k = 0.0, 0
     name = {"USD": "달러", "JPY": "엔화"}.get(cur, "외화")
     amt = (f"{f:,.2f} USD" if cur == "USD" else f"{f:,.0f}엔") if f else ""
-    body = (f'<div class="login"><img src="/icons/icon-192.png" alt="">'
-            f'<h1 style="margin-top:14px">토스에서 {name} 환전</h1>')
+    body = (f'<div class="tp"><div class="tp-cap">환전 도우미</div>'
+            f'<div class="tp-h">토스에서<br>{name}를 환전할 차례예요</div>')
     if k:
-        body += (f'<div class="big" style="font-size:34px;margin-top:10px">{k:,}원</div>'
-                 f'<div class="small">≈ {escape(amt)} · 권장 금액</div>'
-                 f'<button class="ghost" id="copy" data-v="{k}" style="margin-top:10px">원화 금액 복사</button>')
-    body += ('<a class="toss-btn" id="open" style="display:block;margin-top:18px;padding:14px;font-size:17px" '
-             'href="supertoss://">📱 토스 앱 열기</a>'
-             '<div class="small" style="margin-top:12px">토스 → 외화통장 → 환전에서 금액을 입력하세요.<br>'
-             '환전 후 텔레그램 알림의 [✅ 환전했어요]를 누르면 기록돼요.</div>'
-             '<div class="small" style="margin-top:10px">앱이 안 열리면 <a href="https://toss.im">toss.im</a></div></div>')
+        body += (f'<div class="tp-card"><div class="tp-lbl">권장 환전 금액</div>'
+                 f'<div class="tp-amt">{k:,}원</div><div class="tp-sub">≈ {escape(amt)}</div>'
+                 f'<button class="tp-copy" id="copy" data-v="{k}">금액 복사</button></div>')
+    body += ('<ol class="tp-steps"><li>토스에서 외화통장을 열어요</li><li>환전을 누르고 금액을 붙여넣어요</li>'
+             '<li>환전 후 텔레그램 알림의 [✅ 환전했어요]를 눌러 기록해요</li></ol></div>'
+             '<div class="tp-bottom"><a class="tp-go" id="open" href="supertoss://">토스 앱 열기</a>'
+             '<div class="tp-alt">앱이 안 열리면 <a href="https://toss.im">toss.im</a></div></div>')
     js = """<script>(function(){
   var a = document.getElementById("open");
   if (/android/i.test(navigator.userAgent)) a.href = "intent://#Intent;scheme=supertoss;package=viva.republica.toss;end";
   var c = document.getElementById("copy");
   if (c) c.onclick = function(){
     var v = c.getAttribute("data-v");
-    (navigator.clipboard ? navigator.clipboard.writeText(v) : Promise.reject()).then(function(){ c.textContent = "복사했어요 ✓"; },
+    (navigator.clipboard ? navigator.clipboard.writeText(v) : Promise.reject()).then(function(){ c.textContent = "복사했어요"; },
       function(){ prompt("금액을 길게 눌러 복사하세요", v); });
   };
   setTimeout(function(){ location.href = a.href; }, 400);  // 바로 열기 시도 (막히면 버튼을 누르면 돼요)

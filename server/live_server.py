@@ -285,7 +285,7 @@ def _toss_link(cur: str, data: str) -> tuple[str, str] | None:
     except ValueError:
         return None
     q = urllib.parse.urlencode({"cur": cur, "f": foreign, "krw": krw})
-    return "📱 토스 열기", f"{base}/go/toss?{q}"
+    return "💙 토스 열기", f"{base}/go/toss?{q}"
 
 
 def _send_prompts(cur: str, price: float, reason: str) -> int:
@@ -393,7 +393,7 @@ def telegram_loop() -> None:
                     base = os.environ.get("FX_PUBLIC_URL", "").rstrip("/")
                     if base.startswith("https://"):
                         telegram.send_link("토스에서 환전하세요. 끝나면 '기록 USD 100 1385'처럼 보내거나 알림 버튼으로 기록돼요.",
-                                           "📱 토스 열기", base + "/go/toss")
+                                           "💙 토스 열기", base + "/go/toss")
                     else:
                         telegram.send("서버 주소(FX_PUBLIC_URL)가 없어요. update.sh를 한 번 실행해 주세요.")
                 elif cmd == "/report":

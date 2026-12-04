@@ -7,7 +7,7 @@ def test_toss_link(monkeypatch):
     assert live_server._toss_link("USD", "buy:0:88.12:1400.000000") is None
     monkeypatch.setenv("FX_PUBLIC_URL", "https://1-2-3-4.sslip.io/")
     label, url = live_server._toss_link("USD", "buy:0:88.12:1400.000000")
-    assert label == "📱 토스 열기"
+    assert label == "💙 토스 열기"
     assert url == "https://1-2-3-4.sslip.io/go/toss?cur=USD&f=88.12&krw=123368"
     assert live_server._toss_link("USD", "buy:bad") is None
 
@@ -18,7 +18,7 @@ def test_toss_page_values_and_escaping():
     assert "supertoss://" in html and "viva.republica.toss" in html
     bad = plan_page.toss_page("<script>", "x", "<b>")
     assert "<script>" not in bad.split("<body>")[1].split("<script>(function")[0]
-    assert "원화 금액 복사" not in bad  # 금액이 이상하면 금액 없이 열기 버튼만
+    assert 'id="copy"' not in bad  # 금액이 이상하면 금액 없이 열기 버튼만
 
 
 def test_send_button_adds_link_row(monkeypatch):
@@ -26,7 +26,7 @@ def test_send_button_adds_link_row(monkeypatch):
     monkeypatch.setenv("TELEGRAM_CHAT_ID", "1")
     sent = []
     monkeypatch.setattr(telegram, "_call", lambda m, **kw: sent.append(kw))
-    telegram.send_button("hi", "✅ 기록", "buy:0:1:2", ("📱 토스 열기", "https://x.sslip.io/go/toss"))
+    telegram.send_button("hi", "✅ 기록", "buy:0:1:2", ("💙 토스 열기", "https://x.sslip.io/go/toss"))
     rows = sent[0]["reply_markup"]["inline_keyboard"]
     assert rows[0][0]["url"].startswith("https://") and rows[1][0]["callback_data"] == "buy:0:1:2"
     telegram.send_button("hi", "✅ 기록", "buy:0:1:2", ("x", "javascript:alert(1)"))
