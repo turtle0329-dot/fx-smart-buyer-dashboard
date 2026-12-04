@@ -155,14 +155,14 @@ main { position:relative; }
   body.tabbed .curpick { display:flex; justify-content:center; margin:0 0 12px; }
   body.tabbed .curpick .pills { display:inline-flex; gap:2px; background:var(--card); border:1px solid var(--line);
                                 border-radius:999px; padding:4px; }
-  body.tabbed .curpick button { background:transparent; color:var(--muted); padding:7px 26px; border-radius:999px; font-size:15px; }
+  body.tabbed .curpick button { background:transparent; color:var(--muted); padding:6px 16px; border-radius:999px; font-size:13px; }
   body.tabbed .curpick button[aria-selected="true"] { background:var(--accent); color:#fff; }
   :root[data-theme="dark"] body.tabbed .curpick button[aria-selected="true"] { box-shadow:0 0 6px rgba(76,141,246,.22); }
   body.tabbed.cur-filter [data-cur]:not(.cur-on) { display:none !important; }
   body.tabbed header h1 { font-size:19px; }
   body.tabbed header .sub { display:none; }
   body.tabbed .modes { margin:0 0 12px; }
-  body.tabbed .pills a { padding:6px 16px; font-size:13px; }
+  body.tabbed .modes .pills a { padding:7px 26px; font-size:15px; }
   body.tabbed .theme { top:8px; padding:4px 10px; font-size:12px; }
   body.tabbed main { min-height:calc(100vh - 80px); }
 }
