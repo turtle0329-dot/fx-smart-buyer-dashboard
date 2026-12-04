@@ -164,8 +164,17 @@ def check_live(data: dict, quotes: dict) -> None:
     today = dt.datetime.now(KST).date().isoformat()
     moves = []
 
+    hold = extras.holdings(ledger.load_purchases())
+
     def work(st):
         fired, st["alerts"] = extras.check_alerts(st.get("alerts", []), current)
+        pseen = st.setdefault("profit_seen", {})
+        ppct = st.get("profit_pct", extras.PROFIT_PCT)
+        for cur, (price, ts) in quotes.items():
+            if dt.datetime.fromtimestamp(ts, KST).date().isoformat() == today and cur in hold:
+                m = extras.profit_alert(pseen, cur, price, *hold[cur], ppct)
+                if m:
+                    fired.append(m)
         seen = st.setdefault("move_seen", {})
         for cur, (price, ts) in quotes.items():
             prev = data.get("currencies", {}).get(cur, {}).get("prev_close")
@@ -570,6 +579,11 @@ def telegram_loop() -> None:
                     telegram.send(_report_cmd(text))
                 elif cmd == "/leftover":
                     telegram.send(_leftover_cmd(text))
+                elif cmd == "/profit":
+                    def prof(st, text=text):
+                        return extras.handle_profit_cmd(text, st), st.get("profit_pct", extras.PROFIT_PCT)
+                    reply, ppct = _mutate_state(prof)
+                    telegram.send(reply or extras.profit_text(extras.holdings(ledger.load_purchases()), _current(), ppct))
                 elif cmd == "/backup":
                     send_backup("요청하신 백업")
                 elif ev["kind"] == "photo":  # 읽는 데 시간이 걸리니 따로 처리 (다른 명령이 막히지 않게)
@@ -582,7 +596,7 @@ def telegram_loop() -> None:
                     amt = extras.parse_amount(text)
                     telegram.send(extras.calc_text(*amt, _current(), _avg_rates()) if amt else
                                   "금액을 '3500엔', '$25', '5만원' 처럼 보내면 환산해 드려요.\n"
-                                  "명령: 뉴스 · 계획 · 리포트 · 알림 · 백업 · 도움말 (앞에 / 없이 보내도 돼요)")
+                                  "명령: 뉴스 · 계획 · 리포트 · 알림 · 수익 · 백업 · 도움말 (앞에 / 없이 보내도 돼요)")
             except Exception as e:  # noqa: BLE001
                 print(f"[telegram] 처리 실패: {e}", flush=True)
 

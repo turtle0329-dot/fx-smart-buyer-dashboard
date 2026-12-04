@@ -101,3 +101,29 @@ def test_make_backup(tmp_path):
 def test_backup_alias():
     from fxbuyer import extras
     assert extras.normalize_command("백업") == "/backup"
+
+
+def test_profit_alert_steps():
+    from fxbuyer import extras
+    seen = {}
+    # 평균 9.0원/엔(=900원/100엔)에 30000엔
+    assert extras.profit_alert(seen, "JPY", 9.2, 30000, 270000, 3) is None        # +2.2%
+    m = extras.profit_alert(seen, "JPY", 9.28, 30000, 270000, 3)                  # +3.1%
+    assert m and "3.1%" in m and "+8,400원" in m
+    assert extras.profit_alert(seen, "JPY", 9.30, 30000, 270000, 3) is None       # 같은 단계
+    assert extras.profit_alert(seen, "JPY", 9.37, 30000, 270000, 3)               # +4.1% → 다음 단계
+    assert extras.profit_alert(seen, "JPY", 9.0, 30000, 270000, 3) is None        # 내려오면 초기화
+    assert seen == {}
+    assert extras.profit_alert(seen, "JPY", 9.28, 30000, 270000, 0) is None       # 꺼짐
+
+
+def test_profit_cmd():
+    from fxbuyer import extras
+    st = {}
+    assert extras.handle_profit_cmd("/profit", st) is None
+    assert "5%" in extras.handle_profit_cmd("/profit 5", st) and st["profit_pct"] == 5
+    extras.handle_profit_cmd("/profit 끄기", st)
+    assert st["profit_pct"] == 0
+    assert extras.normalize_command("수익 5") == "/profit 5"
+    t = extras.profit_text({"JPY": (30000, 270000)}, {"JPY": 9.3}, 3)
+    assert "+9,000원" in t and "+3.3%" in t

@@ -45,11 +45,12 @@ ALIASES = {
     "도움말": "/help", "help": "/help", "사용법": "/help", "명령어": "/help", "?": "/help",
     "남은엔화": "/leftover", "기록": "/bought", "토스": "/toss", "환전": "/toss",
     "백업": "/backup", "backup": "/backup",
+    "수익": "/profit", "팔기": "/profit", "매도": "/profit", "profit": "/profit",
 }
 BOT_COMMANDS = [  # 텔레그램 입력창의 / 메뉴에 보이는 목록
     ("plan", "이번 주 환전 계획"), ("news", "국제 정세·오늘의 브리핑"), ("alert", "목표 환율 알림 (예: /alert JPY 900)"),
     ("toss", "토스 앱 열기"), ("report", "월간 절약 리포트"), ("leftover", "여행 후 남은 엔화"), ("bought", "환전 직접 기록"),
-    ("backup", "기록 백업 파일 받기"), ("help", "사용법"),
+    ("profit", "지금 팔면 얼마 · 오르면 알림"), ("backup", "기록 백업 파일 받기"), ("help", "사용법"),
 ]
 
 
@@ -324,3 +325,84 @@ def make_backup(files: list[Path], now: dt.datetime) -> tuple[str, bytes, list[s
                 z.write(f, f.name)
                 names.append(f.name)
     return f"fx-backup-{now:%Y%m%d}.zip", buf.getvalue(), names
+
+
+# ---------- 산 값보다 오르면 팔기 알림 ----------
+
+PROFIT_PCT = 3.0  # 기본: 내 평균 매입가보다 3% 오르면 첫 알림, 이후 1%p 더 오를 때마다
+CUR_NAME = {"USD": "달러", "JPY": "엔화"}
+PROFIT_HELP = ("형식: 수익 — 지금 팔면 얼마인지\n"
+               "  수익 5 — 평균가보다 5% 오르면 알림 (기본 3%)\n"
+               "  수익 끄기 — 알림 끄기")
+
+
+def holdings(purchases: list[Purchase]) -> dict[str, tuple[float, float]]:
+    """통화별 (산 외화 합계, 쓴 원화 합계)."""
+    out: dict[str, tuple[float, float]] = {}
+    for p in purchases:
+        f, k = out.get(p.currency, (0.0, 0.0))
+        out[p.currency] = (f + p.foreign_amount, k + p.krw)
+    return out
+
+
+def _amt(cur: str, v: float) -> str:
+    return f"${v:,.2f}" if cur == "USD" else f"{v:,.0f}엔"
+
+
+def profit_alert(seen: dict, cur: str, price: float, foreign: float, krw: float, pct: float) -> str | None:
+    """평균가보다 pct% 이상 오르면 알림. 이후 1%p 더 오를 때마다 다시. 평균가 근처로 내려오면 처음부터."""
+    if pct <= 0 or foreign <= 0 or krw <= 0:
+        return None
+    avg = krw / foreign
+    gain = (price / avg - 1) * 100
+    if gain < pct - 1:  # 충분히 내려오면 다음에 다시 알림
+        seen.pop(cur, None)
+        return None
+    if gain < pct:
+        return None
+    level = int(gain - pct)
+    if level <= seen.get(cur, -1):
+        return None
+    seen[cur] = level
+    won = foreign * price - krw
+    return (f"💰 {CUR_NAME[cur]}가 내가 산 평균보다 {gain:.1f}% 올랐어요\n"
+            f"  평균 {fmt(cur, avg)} → 지금 {fmt(cur, price)}\n"
+            f"  가진 {_amt(cur, foreign)}를 지금 팔면 약 {won:+,.0f}원\n"
+            "  팔지 말지는 직접 정하세요. 토스 외화통장에서 원화로 바꿀 수 있어요.\n"
+            f"  (기준 바꾸기: 수익 5 · 끄기: 수익 끄기)")
+
+
+def profit_text(hold: dict[str, tuple[float, float]], current: dict[str, float], pct: float) -> str:
+    lines = ["💰 지금 팔면"]
+    for cur in ("USD", "JPY"):
+        f, k = hold.get(cur, (0.0, 0.0))
+        p = current.get(cur)
+        if f <= 0 or not p:
+            continue
+        avg = k / f
+        lines.append(f"  {CUR_NAME[cur]} {_amt(cur, f)}: {f * p - k:+,.0f}원 ({(p / avg - 1) * 100:+.1f}%)\n"
+                     f"    평균 {fmt(cur, avg)} → 지금 {fmt(cur, p)}")
+    if len(lines) == 1:
+        lines.append("  아직 환전 기록이 없어요.")
+    lines.append(f"알림: 평균보다 {pct:g}% 오르면" if pct > 0 else "알림: 꺼짐 (켜기: 수익 3)")
+    return "\n".join(lines)
+
+
+def handle_profit_cmd(text: str, st: dict) -> str | None:
+    """'/profit 5' → 기준 변경, '/profit 끄기' → 끔. 상태만 볼 때는 None."""
+    parts = text.split()
+    if len(parts) < 2:
+        return None
+    arg = parts[1]
+    if arg in ("끄기", "off", "0"):
+        st["profit_pct"] = 0
+        return "수익 알림을 껐어요. 다시 켜려면: 수익 3"
+    try:
+        v = float(arg.rstrip("%"))
+    except ValueError:
+        return PROFIT_HELP
+    if not 0.5 <= v <= 30:
+        return "0.5 ~ 30 사이로 적어 주세요. 예) 수익 5"
+    st["profit_pct"] = v
+    st.pop("profit_seen", None)
+    return f"평균가보다 {v:g}% 오르면 알려드릴게요. 이후 1%p 더 오를 때마다 다시 알려요."

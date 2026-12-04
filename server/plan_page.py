@@ -254,6 +254,11 @@ def _goal_card(g: dict) -> str:
         ("지금 환율", fmt(cur, g["rate"])),
     ]
     kv = "".join(f"<span>{escape(k)}</span><b>{escape(v)}</b>" for k, v in rows)
+    if bought and g.get("avg_rate"):  # 지금 팔면 얼마인지 (평균가 대비)
+        gain = bought * (g["rate"] - g["avg_rate"])
+        pct = (g["rate"] / g["avg_rate"] - 1) * 100
+        kv += (f'<span>지금 팔면</span><b class="{"up" if gain >= 0 else "down"}">'
+               f'{gain:+,.0f}원 ({pct:+.1f}%)</b>')
     return f"""<section class="card" data-cur="{escape(cur)}">
       <p class="card-title">{escape(g["goal"])} <span class="pill {escape(g["level"])}">{escape(g["label"])}</span></p>
       <p class="card-sub">{escape(kind)}{f" · 원금 {budget:,.0f}원" if budget else ""}</p>
