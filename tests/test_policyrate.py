@@ -70,3 +70,28 @@ def test_change_alert_decided():
     got = []
     P.change_alert(seen, {"JPN": P.parse("JPN", _res("1.50", "0.25", "RISING", "2026-12-18T12:00:00+09:00", ""))}, got)
     assert got == [("JPN", "0.25%p 인상")]
+
+
+def test_apply_next():
+    from fxbuyer import freeview as F
+    d = dt.date
+    ev = [{"date": d(2027, 4, 9), "bank": "BOK", "note": "기준금리 결정"},
+          {"date": d(2027, 5, 27), "bank": "BOK", "note": ""},
+          {"date": d(2027, 3, 18), "bank": "BOJ", "note": ""}]
+    today = d(2027, 2, 26)
+    out = F.apply_next(ev, {"BOK": "2027-04-22"}, today)          # 일정 4/9가 틀렸을 때
+    bok = [(e["date"], e["note"]) for e in out if e["bank"] == "BOK"]
+    assert bok == [(d(2027, 4, 22), "기준금리 결정 (네이버 다음 발표일 기준)"), (d(2027, 5, 27), "")]
+    ev2 = [{"date": d(2027, 4, 22), "bank": "BOK", "note": ""}]
+    assert [e["date"] for e in F.apply_next(ev2, {"BOK": "2027-04-09"}, today)] == [d(2027, 4, 9)]  # 반대 경우
+    assert F.apply_next(ev, {"BOK": "2027-04-09", "BOJ": "2027-03-18"}, today) == sorted(ev, key=lambda e: e["date"])
+    assert F.apply_next(ev, {"BOK": "2026-01-01", "XX": "2027-01-01", "BOJ": "bad"}, today) == sorted(ev, key=lambda e: e["date"])
+
+
+def test_load_calendar_with_next(tmp_path, monkeypatch):
+    import json
+    from fxbuyer import freeview as F
+    monkeypatch.setenv("FX_STATE_DIR", str(tmp_path))
+    (tmp_path / F.NEXT_FILE).write_text(json.dumps({"BOK": "2027-01-21"}))   # 네이버가 다른 날짜를 말하면
+    bok = [e["date"] for e in F.load_calendar() if e["bank"] == "BOK"]
+    assert dt.date(2027, 1, 21) in bok and dt.date(2027, 1, 14) not in bok and dt.date(2027, 2, 25) in bok

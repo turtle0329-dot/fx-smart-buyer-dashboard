@@ -830,6 +830,9 @@ def check_policy() -> None:
         snap = policy_rates()
         if not snap:
             return
+        nexts = {policyrate.CAL_BANK[c]: it["next"].isoformat() for c, it in snap.items() if it.get("next")}
+        if nexts:  # 네이버 다음 발표일 → 일정(금리 결정 전날 알림·'일정')에 반영
+            (ledger.DATA / freeview.NEXT_FILE).write_text(json.dumps(nexts), encoding="utf-8")
         decided: list = []
         msgs = _mutate_state(lambda st: policyrate.change_alert(st.setdefault("policy_seen", {}), snap, decided))
         if alerts_on():

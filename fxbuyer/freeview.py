@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import json
 import math
 import os
 from pathlib import Path
@@ -85,6 +86,31 @@ BANKS = {
     "BOK": ("한국은행 기준금리 결정", ["USD", "JPY"]),
 }
 DEFAULT_CAL = Path(__file__).with_name("cb_calendar.yaml")
+NEXT_FILE = "cb_next.json"  # 서버가 네이버 '다음 발표일'을 적어 두는 파일 → 일정 파일보다 우선
+NEXT_NOTE = "네이버 다음 발표일 기준"
+
+
+def apply_next(events: list[dict], nexts: dict[str, str], today: dt.date) -> list[dict]:
+    """은행별 '다음 발표일'(네이버)로 일정을 바로잡는다.
+    오늘~그 날짜 사이에 있는 일정은 틀린 것이라 빼고, 그 뒤 30일 안의 첫 일정은 그 날짜로 옮긴 것으로 보고 뺀 뒤 넣는다."""
+    out = list(events)
+    for bank, s in (nexts or {}).items():
+        try:
+            nxt = dt.date.fromisoformat(s)
+        except (TypeError, ValueError):
+            continue
+        if bank not in BANKS or nxt < today:
+            continue
+        mine = [e for e in out if e["bank"] == bank and e["date"] >= today]
+        if any(e["date"] == nxt for e in mine):
+            continue
+        wrong = [e for e in mine if e["date"] < nxt]
+        later = [e for e in mine if nxt < e["date"] <= nxt + dt.timedelta(days=30)]
+        drop = wrong + later[:1]
+        note = next((e["note"] for e in drop if e["note"]), "")
+        out = [e for e in out if not any(e is d for d in drop)]
+        out.append({"date": nxt, "bank": bank, "note": f"{note} ({NEXT_NOTE})" if note else NEXT_NOTE})
+    return sorted(out, key=lambda e: e["date"])
 
 
 def load_calendar(path: Path | None = None) -> list[dict]:
@@ -102,6 +128,13 @@ def load_calendar(path: Path | None = None) -> list[dict]:
                 d = dt.date.fromisoformat(d) if isinstance(d, str) else d
                 if isinstance(d, dt.date) and e.get("bank") in BANKS:
                     out.append({"date": d, "bank": e["bank"], "note": e.get("note", "")})
+            nf = Path(os.environ["FX_STATE_DIR"]) / NEXT_FILE if os.environ.get("FX_STATE_DIR") else None
+            if nf and nf.exists():
+                try:
+                    nexts = json.loads(nf.read_text(encoding="utf-8"))
+                except ValueError:
+                    nexts = {}
+                return apply_next(out, nexts, dt.datetime.now(dt.timezone(dt.timedelta(hours=9))).date())
             return sorted(out, key=lambda e: e["date"])
     return []
 

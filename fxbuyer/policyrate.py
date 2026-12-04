@@ -16,6 +16,7 @@ KST = dt.timezone(dt.timedelta(hours=9))
 FOLLOW_SEC = 3600   # 발표 후 반응을 볼 시간
 FLAT_PCT = 0.3      # 이보다 작게 움직이면 '거의 그대로'
 CURS = {"USA": ["USD"], "KOR": ["USD", "JPY"], "JPN": ["JPY"]}  # 나라별로 볼 환율
+CAL_BANK = {"USA": "FOMC", "KOR": "BOK", "JPN": "BOJ"}  # 일정 파일(cb_calendar.yaml)의 이름
 
 # 키: (이름, 어느 통화에 어떤 영향인지 — 인상일 때 / 인하일 때)
 BANKS = {
