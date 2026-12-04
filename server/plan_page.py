@@ -631,6 +631,9 @@ ASSIST_JS = r"""(function(){
     try{sessionStorage.setItem("fx-chat-open",o?"1":"");}catch(e){}if(o){chat.scrollTop=chat.scrollHeight;if(innerWidth>640)inp.focus();}}
   fab.onclick=function(){openBox(box.hidden);};
   document.addEventListener("keydown",function(e){if(e.key==="Escape"&&!box.hidden)openBox(false);});
+  // 채팅 바깥을 누르면 닫힘 (그 터치는 아래 화면에 전달하지 않음). 채팅 안·버튼 터치는 그대로
+  document.addEventListener("click",function(e){if(box.hidden||box.contains(e.target)||fab.contains(e.target))return;
+    openBox(false);e.preventDefault();e.stopPropagation();},true);
   var KEY="fx-chat",log=[];try{log=JSON.parse(sessionStorage.getItem(KEY)||"[]");}catch(e){}
   function save(){try{sessionStorage.setItem(KEY,JSON.stringify(log.slice(-30)));}catch(e){}}
   function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e;}

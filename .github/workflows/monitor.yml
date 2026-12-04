@@ -1,0 +1,55 @@
+name: server-monitor
+# 서버가 꺼지면 알림을 보낼 수 없으니, 깃허브가 바깥에서 10분마다 확인한다.
+# 응답이 없으면 이슈를 하나 열고(→ 깃허브 메일·앱 알림), 살아나면 닫는다. 같은 장애로 이슈를 여러 개 열지 않음.
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch: {}
+
+permissions:
+  issues: write
+  contents: read
+
+concurrency:
+  group: server-monitor
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: docs/data/live.json
+          sparse-checkout-cone-mode: false
+      - name: Check server
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          URL=$(python3 -c 'import json;print(json.load(open("docs/data/live.json"))["url"])')
+          TITLE="🚨 서버 응답 없음"
+          # 3번(1분 간격) 모두 실패해야 '꺼짐' (잠깐 끊긴 건 무시)
+          down=1; why=""
+          for i in 1 2 3; do
+            rm -f body.json
+            code=$(curl -s -o body.json -w '%{http_code}' --max-time 20 "$URL/health" || true)
+            age=$(python3 -c 'import json,time;d=json.load(open("body.json"));print(int(time.time()-d.get("last_poll",0)))' 2>/dev/null || echo 999999)
+            # 200/503은 서버 프로그램이 답한 것. 마지막 환율 수집이 30분 넘게 멈췄으면 고장으로 봄
+            if { [ "$code" = 200 ] || [ "$code" = 503 ]; } && [ "$age" -lt 1800 ]; then down=0; break; fi
+            why="HTTP $code, 마지막 수집 ${age}초 전"
+            [ $i -lt 3 ] && sleep 60
+          done
+          open=$(gh issue list -R "$REPO" --state open --search "\"$TITLE\" in:title" --json number -q '.[0].number')
+          now=$(TZ=Asia/Seoul date '+%Y-%m-%d %H:%M')
+          if [ "$down" = 1 ] && [ -z "$open" ]; then
+            gh issue create -R "$REPO" --title "$TITLE" --body "$(printf '%s 한국시간, 서버(%s)가 3분 동안 응답하지 않았어요 (%s).\n\n그동안 환율·금리 알림이 가지 않습니다.\n1) https://console.cloud.google.com/compute/instances 에서 서버가 켜져 있는지 확인\n2) SSH에서 `sudo systemctl restart fx-live` 실행\n\n살아나면 이 이슈는 자동으로 닫혀요.' "$now" "$URL" "$why")"
+            echo "::warning::서버 응답 없음 → 이슈 열림"
+          elif [ "$down" = 0 ] && [ -n "$open" ]; then
+            gh issue close "$open" -R "$REPO" --comment "✅ $now 한국시간, 서버가 다시 응답해요."
+            echo "복구 → 이슈 닫음"
+          else
+            echo "상태: $([ "$down" = 1 ] && echo '꺼짐(이미 알림)' || echo '정상')"
+          fi
