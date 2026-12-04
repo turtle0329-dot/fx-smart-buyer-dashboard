@@ -10,12 +10,9 @@ from __future__ import annotations
 import os
 import time
 
-import requests
-
-from . import freeview
+from . import freeview, gemini
 from .rates import fmt
 
-GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 DEFAULT_MODEL = "gemini-flash-latest"
 CACHE_HOURS = 3
 NAME = {"USD": "달러", "JPY": "엔화"}
@@ -90,16 +87,7 @@ def auto_text(plan: dict) -> str:
 
 
 def _gemini(text: str, model: str, key: str) -> str:
-    r = requests.post(GEMINI_URL.format(model=model), timeout=60,
-                      headers={"x-goog-api-key": key, "Content-Type": "application/json"},
-                      json={"contents": [{"parts": [{"text": text}]}],
-                            "generationConfig": {"temperature": 0.4, "maxOutputTokens": 2048}})
-    r.raise_for_status()
-    cands = r.json().get("candidates") or []
-    parts = (cands[0].get("content") or {}).get("parts", []) if cands else []
-    out = "".join(p.get("text", "") for p in parts if not p.get("thought")).strip()
-    if not out:
-        raise RuntimeError(f"빈 응답 ({(cands[0].get('finishReason') if cands else 'no candidates')})")
+    out = gemini.generate([{"text": text}], key, model)
     out = out.replace("**", "").replace("__", "")  # 마크다운 굵게 제거 (텔레그램·페이지는 일반 글자)
     return "\n".join(line.strip().lstrip("*-# ").strip() for line in out.splitlines() if line.strip())[:700]
 

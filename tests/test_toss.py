@@ -56,10 +56,13 @@ def test_poll_updates_photo(monkeypatch):
 
 
 def test_vision_request(monkeypatch):
-    from fxbuyer import vision
+    from fxbuyer import gemini, vision
     seen = {}
+    gemini._picked.clear()
 
     class R:
+        status_code = 200
+
         def raise_for_status(self):
             pass
 
@@ -70,7 +73,7 @@ def test_vision_request(monkeypatch):
         seen.update(url=url, **kw)
         return R()
 
-    monkeypatch.setattr(vision.requests, "post", post)
+    monkeypatch.setattr(gemini.requests, "post", post)
     assert vision.read_text(b"\x89PNG", "image/png", "k", "m1") == "12 JPY\n샀어요"
     part = seen["json"]["contents"][0]["parts"][0]["inline_data"]
     assert part["mime_type"] == "image/png" and part["data"] == "iVBORw==" and "models/m1:" in seen["url"]

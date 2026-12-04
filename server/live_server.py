@@ -31,7 +31,7 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from fxbuyer import autorecord, config, extras, freeview, intraday, ledger, naver, planner, telegram, vision
+from fxbuyer import autorecord, config, extras, freeview, gemini, intraday, ledger, naver, planner, telegram, vision
 from server import plan_page
 
 POLL_SEC = int(os.environ.get("FX_POLL_SEC", "15"))
@@ -365,7 +365,8 @@ def handle_photo(file_id: str, caption: str = "") -> str:
         text = vision.read_text(data, mime, key, cfg.briefing_model if cfg else None)
     except Exception as e:  # noqa: BLE001
         print(f"[photo] 읽기 실패: {e}", flush=True)
-        telegram.send("캡처를 읽지 못했어요 (Gemini 한도 초과이거나 일시 오류). 잠시 후 다시 보내거나 '30000엔 샀어'처럼 보내주세요.")
+        why = str(e)[:160] if isinstance(e, gemini.GeminiError) else type(e).__name__
+        telegram.send(f"캡처를 읽지 못했어요.\n원인: {why}\n잠시 후 다시 보내거나 '30000엔 샀어'처럼 보내주세요.")
         return "error"
     return record_text(f"{caption} {text}", "캡처")
 

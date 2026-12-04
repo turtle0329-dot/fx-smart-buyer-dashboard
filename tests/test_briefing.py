@@ -1,6 +1,6 @@
 import pytest
 
-from fxbuyer import briefing
+from fxbuyer import briefing, gemini
 
 PLAN = {
     "outlooks": {"USD": {"score": 0.4, "confidence": 0.3, "summary": "달러 강세 흐름. 미국 FOMC 금리 결정 발표 전후엔 나눠서 환전하세요",
@@ -17,11 +17,11 @@ PLAN = {
 
 class Resp:
     def __init__(self, data, code=200):
-        self.data, self.code = data, code
+        self.data, self.status_code, self.text = data, code, ""
 
     def raise_for_status(self):
-        if self.code >= 400:
-            raise RuntimeError(f"HTTP {self.code}")
+        if self.status_code >= 400:
+            raise RuntimeError(f"HTTP {self.status_code}")
 
     def json(self):
         return self.data
@@ -42,6 +42,7 @@ def test_no_key_uses_auto(monkeypatch):
 
 def test_gemini_success_cache_and_privacy(monkeypatch):
     monkeypatch.setenv("GEMINI_API_KEY", "k")
+    gemini._picked.clear()
     sent = []
 
     def post(url, **kw):
@@ -49,7 +50,7 @@ def test_gemini_success_cache_and_privacy(monkeypatch):
         return Resp({"candidates": [{"content": {"parts": [{"text": "생각", "thought": True},
                                                            {"text": "**💵 달러 강세**\n\n- 💴 엔화 약세\n📌 나눠서"}]}}]})
 
-    monkeypatch.setattr(briefing.requests, "post", post)
+    monkeypatch.setattr(gemini.requests, "post", post)
     st = {}
     b = briefing.make(PLAN, st, "m1")
     assert b["source"] == "gemini" and b["text"] == "💵 달러 강세\n💴 엔화 약세\n📌 나눠서"
@@ -65,9 +66,41 @@ def test_gemini_success_cache_and_privacy(monkeypatch):
 
 def test_gemini_failure_falls_back(monkeypatch):
     monkeypatch.setenv("GEMINI_API_KEY", "k")
-    monkeypatch.setattr(briefing.requests, "post", lambda url, **kw: Resp({}, 429))
+    monkeypatch.setattr(gemini.requests, "post", lambda url, **kw: Resp({}, 429))
     assert briefing.make(PLAN, {})["source"] == "auto"
-    monkeypatch.setattr(briefing.requests, "post", lambda url, **kw: Resp({"candidates": [{"finishReason": "SAFETY"}]}))
+    monkeypatch.setattr(gemini.requests, "post", lambda url, **kw: Resp({"candidates": [{"finishReason": "SAFETY"}]}))
     assert briefing.make(PLAN, {})["source"] == "auto"
     recent = {"briefing": {"text": "예전 AI 브리핑", "source": "gemini", "ts": briefing.time.time() - 4 * 3600}}
     assert briefing.make(PLAN, recent)["text"] == "예전 AI 브리핑"
+
+
+def test_model_fallback_on_404(monkeypatch):
+    gemini._picked.clear()
+    calls = []
+
+    def post(url, **kw):
+        calls.append(url)
+        if "gemini-flash-latest" in url:
+            return Resp({"error": {"message": "not found"}}, 404)
+        return Resp({"candidates": [{"content": {"parts": [{"text": "ok"}]}}]})
+
+    def get(url, **kw):
+        return Resp({"models": [
+            {"name": "models/gemini-9-flash-preview", "supportedGenerationMethods": ["generateContent"]},
+            {"name": "models/gemini-9-flash", "supportedGenerationMethods": ["generateContent"]},
+            {"name": "models/gemini-9-pro", "supportedGenerationMethods": ["generateContent"]},
+            {"name": "models/embedding-1", "supportedGenerationMethods": ["embedContent"]}]})
+
+    monkeypatch.setattr(gemini.requests, "post", post)
+    monkeypatch.setattr(gemini.requests, "get", get)
+    assert gemini.generate([{"text": "hi"}], "key12345") == "ok"
+    assert "models/gemini-9-flash:" in calls[-1]  # 정식 Flash 우선
+    gemini.generate([{"text": "hi"}], "key12345")
+    assert "models/gemini-9-flash:" in calls[-1] and len(calls) == 3  # 동작한 모델 기억
+
+
+def test_error_reason_hides_key(monkeypatch):
+    monkeypatch.setattr(gemini.requests, "post", lambda url, **kw: Resp({"error": {"message": "API key not valid"}}, 403))
+    with pytest.raises(gemini.GeminiError) as e:
+        gemini.generate([{"text": "hi"}], "SECRETKEY")
+    assert "403 API 키 오류" in str(e.value) and "SECRETKEY" not in str(e.value)
