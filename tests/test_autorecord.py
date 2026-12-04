@@ -34,3 +34,9 @@ def test_other_kinds():
     assert ar.parse("환전이 완료됐어요")["kind"] == "unknown"
     assert ar.parse("100 USD 환전 1,000원")["kind"] == "unknown"  # 환율 범위 밖 = 잘못 읽음
     assert ar.parse("")["kind"] == "ignore"
+
+
+def test_clock():
+    assert ar.clock("U+ 3:18 12 JPY") == "03:18"
+    assert ar.clock("적용 환율 819.97원") is None
+    assert ar.clock("오후 14:05 결제") == "14:05"

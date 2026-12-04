@@ -325,25 +325,38 @@ def record_text(text: str, source: str) -> str:
     today = dt.datetime.now(KST).date()
     key = hashlib.sha256(text.encode()).hexdigest()[:16]
 
-    def seen(st):  # 같은 내용이 30분 안에 다시 오면 무시
+    cur, foreign, clk = r["currency"], r["foreign"], r.get("clock")
+    day = today.isoformat()
+
+    def seen(st):
+        """중복 판단: ① 완전히 같은 내용이 30분 안에 다시 옴  ② 캡처 시각까지 같은 같은 금액 기록.
+        시각이 다르면(같은 금액이라도) 새 환전으로 본다."""
         now = time.time()
         lst = [x for x in st.get("hook_seen", []) if now - x[1] < 1800]
-        dup = any(x[0] == key for x in lst)
-        st["hook_seen"] = (lst + [[key, now]])[-50:]
-        return dup
+        recent = [x for x in st.get("recent_auto", []) if x.get("day") == day]
+        dup = any(x[0] == key for x in lst) or (clk is not None and any(
+            x["cur"] == cur and abs(x["foreign"] - foreign) < 1e-6 and x.get("clock") == clk for x in recent))
+        if not dup:
+            st["hook_seen"] = (lst + [[key, now]])[-50:]
+            st["recent_auto"] = (recent + [{"day": day, "cur": cur, "foreign": foreign, "clock": clk}])[-50:]
+        return dup, len([x for x in recent if x["cur"] == cur and abs(x["foreign"] - foreign) < 1e-6])
 
-    if _mutate_state(seen):
+    dup, same_auto = _mutate_state(seen)
+    if dup:
         if source != "알림":
-            telegram.send("방금 같은 내용으로 이미 기록했어요.")
+            telegram.send(f"같은 캡처(같은 시각{' ' + clk if clk else ''})로 이미 기록했어요.")
         return "duplicate"
-    cur, foreign = r["currency"], r["foreign"]
-    if any(p.date == today and p.currency == cur and abs(p.foreign_amount - foreign) <= foreign * 0.005
-           for p in ledger.load_purchases()):
-        telegram.send(f"오늘 {foreign:,g} {cur} 환전은 이미 기록돼 있어요. 따로 또 샀다면 금액을 바꿔 '기록 {cur} 금액 환율'로 보내주세요.")
-        return "already"
+    same_before = sum(1 for p in ledger.load_purchases()
+                      if p.date == today and p.currency == cur and abs(p.foreign_amount - foreign) <= foreign * 0.005)
+    # 오늘 같은 금액 기록이 있는데 그게 자동 기록(다른 시각)이 아니면 버튼·직접 기록과 겹쳤을 수 있음 → 기록은 하고 알림
+    warn = same_before > same_auto
     with _plan_lock:
         msg = planner.record(cfg, cur, foreign, r["rate"])
     note = "\n(환율 정보가 없어서 지금 고시 환율로 계산했어요)" if r.get("estimated") else ""
+    if clk and source == "캡처":
+        note += f"\n캡처 시각 {clk}"
+    if warn:
+        note += f"\n⚠️ 오늘 같은 금액({foreign:,g} {cur}) 기록이 이미 있어요. 중복이면 [되돌리기]를 누르세요."
     _plan_wake.set()
     try:  # 기록은 끝났으니 알림 실패는 기록 결과에 영향 없음
         telegram.send_button(f"🤖 {SRC_BY[source]} 환전을 기록했어요\n{msg}{note}", "되돌리기",

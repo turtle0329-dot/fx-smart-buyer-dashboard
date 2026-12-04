@@ -34,8 +34,10 @@ def test_records_toss_screen_and_undo(env):
 
 def test_partial_uses_current_rate_and_manual_duplicate(env):
     assert L.handle_hook("100 USD 샀어요") == "recorded"
-    assert "고시 환율로 계산" in env[-1][1]
-    assert L.handle_hook("100.00 USD 환전 완료 139,900원") == "already"  # 같은 날 같은 금액 → 중복 기록 안 함
+    assert "고시 환율로 계산" in env[-1][1] and "⚠️" not in env[-1][1]
+    L.planner.record(L._cfg(), "JPY", 5000, 8.2)  # 버튼으로 기록한 것처럼
+    assert L.handle_hook("5,000 JPY 환전 완료 41,000원") == "recorded"  # 같은 금액이라도 기록하고
+    assert "같은 금액" in env[-1][1] and "되돌리기" in env[-1][1]      # 버튼 기록과 겹쳤을 수 있다고 알림
 
 
 def test_test_unknown_ignore(env):
@@ -66,3 +68,14 @@ def test_typed_and_photo(env, monkeypatch):
     assert L.handle_photo("f2") == "ignored" and "찾지 못했어요" in env[-1][1]
     monkeypatch.delenv("GEMINI_API_KEY")
     assert L.handle_photo("f3") == "no-key"
+
+
+def test_same_amount_different_capture_time(env, monkeypatch):
+    screen = "U+ {t}\n12 JPY\n샀어요\n환전 금액 98원 → 12 JPY\n적용 환율 {r}원"
+    assert L.record_text(screen.format(t="3:15", r="819.97"), "캡처") == "recorded"
+    assert "캡처 시각 03:15" in env[-1][1] and "⚠️" not in env[-1][1]
+    assert L.record_text(screen.format(t="3:18", r="820.61"), "캡처") == "recorded"   # 시각 다름 → 새 환전
+    assert "⚠️" not in env[-1][1]
+    assert L.record_text(screen.format(t="3:18", r="820.61") + " ", "캡처") == "duplicate"  # 같은 캡처
+    assert L.record_text("U+ 3:18 12 JPY 샀어요 환전 금액 98원 → 12 JPY 적용 환율 820.62원", "캡처") == "duplicate"
+    assert len(ledger.load_purchases()) == 2

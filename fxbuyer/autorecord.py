@@ -30,6 +30,12 @@ def _foreign(text: str) -> tuple[str, float] | None:
     return None
 
 
+def clock(text: str) -> str | None:
+    """캡처 상단 시계 'U+ 3:18' 같은 첫 시각 → '03:18' (없으면 None)."""
+    m = re.search(r"(?<![\d.:])([01]?\d|2[0-3]):([0-5]\d)(?![\d:])", text or "")
+    return f"{int(m.group(1)):02d}:{m.group(2)}" if m else None
+
+
 def parse(text: str) -> dict:
     """→ {'kind': 'buy'|'sell'|'ignore'|'unknown', 'currency', 'foreign', 'krw', 'rate'(1단위)}"""
     t = " ".join((text or "").split())
@@ -58,10 +64,10 @@ def parse(text: str) -> dict:
     if foreign <= 0:
         return {"kind": "unknown", "text": t}
     if krw is None:  # '12 JPY 샀어요'처럼 외화 금액만 있음 → 서버가 지금 고시 환율로 채움
-        return {"kind": "partial", "currency": cur, "foreign": foreign, "text": t}
+        return {"kind": "partial", "currency": cur, "foreign": foreign, "text": t, "clock": clock(t)}
     implied = krw / foreign
     lo, hi = RATE_RANGE[cur]
     if not lo <= implied <= hi:
         return {"kind": "unknown", "text": t}
     use = rate if rate is not None and lo <= rate <= hi else implied  # 토스가 알려준 환율이 있으면 그대로
-    return {"kind": "buy", "currency": cur, "foreign": foreign, "krw": round(krw), "rate": use}
+    return {"kind": "buy", "currency": cur, "foreign": foreign, "krw": round(krw), "rate": use, "clock": clock(t)}
