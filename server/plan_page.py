@@ -716,15 +716,25 @@ PUSH_JS = r"""(function(){
   var slow=setTimeout(function(){show("앱 준비 중이에요. 잠시 뒤 새로고침해 주세요.",0,0);},5000);
   navigator.serviceWorker.ready.then(function(reg){clearTimeout(slow);
     function refresh(){reg.pushManager.getSubscription().then(function(s){s?show("<b>이 기기 알림 켜짐</b>",0,1):show("이 기기는 알림이 꺼져 있어요.",1,0);});}
-    refresh();
+    function same(a,b){if(!a||!b)return false;a=new Uint8Array(a);if(a.length!==b.length)return false;for(var i=0;i<a.length;i++)if(a[i]!==b[i])return false;return true;}
+    function label(){return (navigator.userAgentData&&navigator.userAgentData.platform)||(ios?"iPhone":navigator.platform)||"";}
+    // 열 때마다: 이 기기 등록을 서버에 다시 알림 (서버가 잊었거나 서버 열쇠가 바뀌었으면 자동으로 다시 등록)
+    function heal(){return reg.pushManager.getSubscription().then(function(s){if(!s||Notification.permission!=="granted")return;
+      return j("/plan/push/key").then(function(k){if(!k.key)return;var sk=key(k.key);
+        if(same(s.options&&s.options.applicationServerKey,sk))return s;
+        return s.unsubscribe().then(function(){return reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:sk});});
+      }).then(function(n){if(n)return j("/plan/push/sub",{sub:n.toJSON(),label:label()});});}).catch(function(){});}
+    refresh();heal();
     on.onclick=function(){on.disabled=true;Notification.requestPermission().then(function(p){
       if(p!=="granted")throw new Error("허용하지 않았어요");return j("/plan/push/key");}).then(function(k){
       if(!k.key)throw new Error("서버에 알림 기능이 아직 없어요 (update.sh 실행)");
       return reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key(k.key)});}).then(function(s){
-      return j("/plan/push/sub",{sub:s.toJSON(),label:(navigator.userAgentData&&navigator.userAgentData.platform)||(ios?"iPhone":navigator.platform)||""});}).then(function(r){
+      return j("/plan/push/sub",{sub:s.toJSON(),label:label()});}).then(function(r){
       if(r.error)throw new Error(r.error);refresh();return j("/plan/push/test",{});}).catch(function(e){show("켜지 못했어요: "+e.message,1,0);}).then(function(){on.disabled=false;});};
     off.onclick=function(){reg.pushManager.getSubscription().then(function(s){if(!s)return;return j("/plan/push/unsub",{endpoint:s.endpoint}).then(function(){return s.unsubscribe();});}).then(refresh);};
-    tst.onclick=function(){tst.disabled=true;j("/plan/push/test",{}).then(function(r){st.innerHTML=r.ok?"<b>테스트 알림을 보냈어요</b>":"보내지 못했어요. 끄고 다시 켜 보세요.";}).then(function(){tst.disabled=false;});};
+    tst.onclick=function(){tst.disabled=true;heal().then(function(){return j("/plan/push/test",{});}).then(function(r){
+      st.innerHTML=r.ok?"<b>테스트 알림을 보냈어요</b> (기기 "+r.devices+"대). 안 오면 폰 설정에서 이 앱의 알림·배터리 확인":"보내지 못했어요: "+(r.error||"알 수 없음")+". 끄기 → 다시 켜기를 해 보세요.";
+    }).catch(function(e){st.textContent="보내지 못했어요: "+e.message;}).then(function(){tst.disabled=false;});};
   });
 })();"""
 

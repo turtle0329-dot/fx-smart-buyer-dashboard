@@ -1169,8 +1169,9 @@ class Handler(BaseHTTPRequestHandler):
             webpush.remove_sub(str(body.get("endpoint", "")))
             return self._json({"ok": True})
         if path == "/plan/push/test":
-            ok = webpush.send(webpush.message("🔔 알림 테스트\n이 기기에서 환전 알림을 받을 수 있어요."))
-            return self._json({"ok": ok > 0, "sent": ok})
+            ok = webpush.send(webpush.message("알림 테스트\n이 기기에서 환전 알림을 받을 수 있어요.", tag="pushtest"))
+            return self._json({"ok": ok > 0, "sent": ok, "devices": len(webpush.load_subs()),
+                               "error": webpush.LAST_ERROR["text"]})
         self._json({"error": "not found"}, 404)
 
     def _redirect(self, msg: str, anchor: str = ""):

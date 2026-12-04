@@ -182,10 +182,18 @@ def message(text: str, *, action: tuple[str, str] | None = None, url: str = "/pl
     return m
 
 
+LAST_ERROR = {"text": ""}  # 마지막 실패 이유 (알림 테스트 화면에 보여줌)
+
+
 def send(msg: dict, ttl: int = 6 * 3600) -> int:
     """모든 기기로 보냄. 성공 수. 만료된 구독(404/410)은 지움."""
     subs = load_subs()
-    if not subs or not available():
+    LAST_ERROR["text"] = ""
+    if not available():
+        LAST_ERROR["text"] = "서버 알림 기능이 꺼져 있음 (update.sh 실행 필요)"
+        return 0
+    if not subs:
+        LAST_ERROR["text"] = "서버에 등록된 기기가 없음"
         return 0
     payload = json.dumps(msg, ensure_ascii=False).encode()
     ok = 0
@@ -197,10 +205,13 @@ def send(msg: dict, ttl: int = 6 * 3600) -> int:
                 "TTL": str(ttl), "Urgency": "high", "Authorization": vapid_header(s["endpoint"])})
             if r.status_code in (404, 410):
                 remove_sub(s["endpoint"])
+                LAST_ERROR["text"] = "기기 등록이 만료됨 (알림 끄고 다시 켜기)"
             elif r.status_code < 300:
                 ok += 1
             else:
+                LAST_ERROR["text"] = f"알림 서비스 거절 {r.status_code}"
                 print(f"[push] {r.status_code} {r.text[:120]}", flush=True)
         except Exception as e:  # noqa: BLE001
+            LAST_ERROR["text"] = f"보내기 실패: {e}"[:120]
             print(f"[push] 실패: {e}", flush=True)
     return ok
