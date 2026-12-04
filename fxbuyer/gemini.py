@@ -48,7 +48,7 @@ RETRY = {429, 500, 502, 503, 504}   # 몰림·일시 오류 → 다른 모델로
 
 
 def generate(parts: list[dict], key: str, model: str | None = None, temperature: float = 0.4,
-             max_tokens: int = 2048, attempts: int = 4) -> str:
+             max_tokens: int = 2048, attempts: int = 4, timeout: int = 45) -> str:
     """parts: [{"text": ...}, {"inline_data": {...}}] → 응답 글자. 실패하면 GeminiError.
 
     모델이 없거나(404) 몰리거나(503) 시간이 걸리면, 내 키로 쓸 수 있는 다른 Flash 모델로 최대 attempts번 시도."""
@@ -65,7 +65,7 @@ def generate(parts: list[dict], key: str, model: str | None = None, temperature:
             time.sleep(2)  # 몰릴 때 바로 다시 치지 않게
         tried.append(m)
         try:
-            r = requests.post(f"{BASE}/models/{m}:generateContent", timeout=45,
+            r = requests.post(f"{BASE}/models/{m}:generateContent", timeout=timeout,
                               headers={"x-goog-api-key": key, "Content-Type": "application/json"},
                               json={"contents": [{"parts": parts}],
                                     "generationConfig": {"temperature": temperature, "maxOutputTokens": max_tokens}})

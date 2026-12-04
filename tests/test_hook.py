@@ -98,3 +98,31 @@ def test_no_warning_when_rate_differs_and_uses_screen_krw(env):
     L.planner.record(L._cfg(), "JPY", 30, 8.2162)
     assert L.record_text("U+ 3:40 30 JPY 샀어요 환전 금액 246원 → 30 JPY 적용 환율 821.62원", "캡처") == "recorded"
     assert "⚠️" in env[-1][1]                    # 금액·환율 같음 → 겹쳤을 수 있다고 알림
+
+
+def test_slow_plan_does_not_block(env, monkeypatch):
+    import threading
+    import time
+    started, release = threading.Event(), threading.Event()
+
+    def slow_build(cfg, st, closes, current):
+        started.set()
+        release.wait(5)  # Gemini가 오래 걸리는 상황
+        st["briefing"] = {"text": "새 브리핑", "source": "auto", "ts": 1}
+        return {"goals": [], "new": True}
+
+    monkeypatch.setattr(L.planner, "build", slow_build)
+    with L._lock:
+        L._state.update(quotes={"USD": (1400.0, 0), "JPY": (8.2, 0)}, daily={}, plan={"old": True})
+    t = threading.Thread(target=L.refresh_plan)
+    t.start()
+    assert started.wait(2)
+    t0 = time.time()
+    assert L.refresh_plan() == {"old": True}                 # 계산 중이면 기다리지 않고 직전 계획
+    L._mutate_state(lambda st: st.__setitem__("alerts", [1]))  # 기록·알림 저장도 안 막힘
+    assert time.time() - t0 < 1
+    release.set()
+    t.join(5)
+    st = L.ledger.load_state()
+    assert st["alerts"] == [1] and st["briefing"]["text"] == "새 브리핑"  # 계산 중 바뀐 값 + 캐시 모두 보존
+    assert L._state["plan"] == {"goals": [], "new": True}

@@ -72,25 +72,43 @@ def _cfg():
         return None
 
 
+_refresh_lock = threading.Lock()   # 계획 계산은 한 번에 하나 (다른 요청은 기다리지 않고 직전 결과 사용)
+CACHE_KEYS = ("start_date", "news_cache", "world_cache", "briefing")
+
+
 def refresh_plan() -> dict | None:
-    """과거 환율·최신 고시·뉴스·구매 기록으로 계획을 다시 계산."""
+    """과거 환율·최신 고시·뉴스·구매 기록으로 계획을 다시 계산.
+
+    뉴스·지표·Gemini처럼 오래 걸릴 수 있는 일은 잠금 밖에서 하고, 결과를 저장할 때만 잠깐 잠근다.
+    이미 다른 곳에서 계산 중이면 기다리지 않고 직전 계획을 돌려준다 (앱·기록·알림이 멈추지 않게)."""
     cfg = _cfg()
     with _lock:
         daily, quotes = dict(_state["daily"]), dict(_state["quotes"])
     if not cfg or not quotes:
         return None
-    with _plan_lock:
-        st = ledger.load_state()
+    if not _refresh_lock.acquire(blocking=False):
+        with _lock:
+            return _state["plan"]
+    try:
+        with _plan_lock:
+            st = ledger.load_state()
         closes = {c: [v for _, v in rows] for c, rows in daily.items()}
         current = {c: q[0] for c, q in quotes.items()}
         try:
             plan = planner.build(cfg, st, closes, current)
-            ledger.save_state(st)
         except Exception as e:  # noqa: BLE001
             with _lock:
                 _state["plan_error"] = str(e)
             print(f"[plan] 계산 실패: {e}", flush=True)
             return None
+
+        def merge(fresh):  # 계산하는 동안 바뀐 다른 값(알림·기록 표시 등)은 지키고 캐시만 반영
+            for k in CACHE_KEYS:
+                if k in st:
+                    fresh[k] = st[k]
+        _mutate_state(merge)
+    finally:
+        _refresh_lock.release()
     with _lock:
         _state.update(plan=plan, plan_error=None)
     return plan
@@ -225,8 +243,12 @@ def set_leftover(amount: float) -> str:
     return leftover_advice(amount)
 
 
-def leftover_advice(amount: float) -> str:
-    plan = refresh_plan()
+def leftover_advice(amount: float, fresh: bool = True) -> str:
+    if fresh:
+        plan = refresh_plan()
+    else:  # 앱 화면을 그릴 때는 기다리지 않고 직전 계획 사용
+        with _lock:
+            plan = _state["plan"]
     rate = _current().get("JPY")
     if not rate:
         return "아직 환율을 받지 못했습니다. 잠시 후 다시 보내주세요."
@@ -270,7 +292,7 @@ def page_extras(month: str | None) -> dict:
         "alerts": st.get("alerts", []), "telegram": telegram.enabled(),
         "move_pct": cfg.move_alert_pct if cfg else 1.0,
         "month": month, "months": months, "report": extras.monthly_stats(ps, daily, month),
-        "leftover": lo, "leftover_advice": leftover_advice(lo["amount"]) if lo and lo.get("amount") else None,
+        "leftover": lo, "leftover_advice": leftover_advice(lo["amount"], fresh=False) if lo and lo.get("amount") else None,
         "hook_url": hook_url(),
     }
 

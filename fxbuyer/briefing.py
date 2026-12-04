@@ -87,7 +87,7 @@ def auto_text(plan: dict) -> str:
 
 
 def _gemini(text: str, model: str, key: str) -> str:
-    out = gemini.generate([{"text": text}], key, model)
+    out = gemini.generate([{"text": text}], key, model, attempts=2, timeout=30)  # 브리핑은 짧게: 안 되면 자동 문장
     out = out.replace("**", "").replace("__", "")  # 마크다운 굵게 제거 (텔레그램·페이지는 일반 글자)
     return "\n".join(line.strip().lstrip("*-# ").strip() for line in out.splitlines() if line.strip())[:700]
 
