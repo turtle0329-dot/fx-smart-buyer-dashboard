@@ -241,50 +241,53 @@ main .theme, body.tabbed .theme { position:static; width:40px; height:40px; padd
 .tx-del { background:transparent; color:var(--muted); padding:4px 2px; font-size:12px; font-weight:600; }
 button.link { background:transparent; color:var(--muted); font-size:13px; font-weight:600; padding:8px; }
 .logout { margin-top:4px; }
-/* 도우미 (텔레그램 대신 앱에서) */
-.fab { position:fixed; right:16px; bottom:calc(20px + env(safe-area-inset-bottom)); z-index:40; width:56px; height:56px; padding:0;
-       border-radius:18px; background:var(--accent-soft); color:var(--accent); display:flex; align-items:center; justify-content:center;
-       box-shadow:0 6px 18px rgba(25,31,40,.16), 0 1px 3px rgba(25,31,40,.08); transition:transform .15s; }
+/* 채팅 (텔레그램 대신 앱에서) — 최소한으로 */
+.fab { position:fixed; right:16px; bottom:calc(20px + env(safe-area-inset-bottom)); z-index:40; width:52px; height:52px; padding:0;
+       border-radius:17px; background:var(--accent-soft); color:var(--accent); display:flex; align-items:center; justify-content:center;
+       box-shadow:0 6px 18px rgba(25,31,40,.14), 0 1px 3px rgba(25,31,40,.08); transition:transform .15s; }
 .fab:active { transform:scale(.94); }
-.fab svg { width:30px; height:30px; stroke-width:2.2; }
+.fab svg { width:28px; height:28px; stroke-width:2.2; }
 .fab .fab-x { display:none; }
 .fab[aria-expanded="true"] .fab-chat { display:none; }
 .fab[aria-expanded="true"] .fab-x { display:flex; }
-.fab[aria-expanded="true"] .fab-x svg { width:24px; height:24px; }
+.fab[aria-expanded="true"] .fab-x svg { width:22px; height:22px; }
 [data-theme="dark"] .fab { box-shadow:0 6px 18px rgba(0,0,0,.5); }
-.assist { position:fixed; right:16px; bottom:calc(88px + env(safe-area-inset-bottom)); z-index:41; width:min(380px, calc(100vw - 24px));
-          height:min(560px, calc(100dvh - 180px)); background:var(--card); border-radius:20px; display:flex; flex-direction:column;
-          box-shadow:0 12px 40px rgba(25,31,40,.22); padding:16px 16px 14px; transform-origin:bottom right; animation:pop .18s ease-out; }
+.assist { position:fixed; right:16px; bottom:calc(84px + env(safe-area-inset-bottom)); z-index:41; width:min(340px, calc(100vw - 24px));
+          max-height:min(500px, calc(100dvh - 180px)); background:var(--card); border-radius:20px; display:flex; flex-direction:column;
+          box-shadow:0 12px 40px rgba(25,31,40,.2); padding:12px 12px 12px; transform-origin:bottom right; animation:pop .16s ease-out; }
 .assist[hidden] { display:none; }
 [data-theme="dark"] .assist { box-shadow:0 12px 40px rgba(0,0,0,.6); border:1px solid var(--line); }
-@keyframes pop { from { opacity:0; transform:scale(.92) translateY(8px); } to { opacity:1; transform:none; } }
-.assist-h { display:flex; align-items:flex-start; gap:8px; margin-bottom:10px; }
-.assist-h > div { flex:1; display:flex; flex-direction:column; gap:2px; }
-.assist-h b { font-size:17px; }
-.assist-x { background:transparent; color:var(--muted); padding:4px; }
-.assist-x svg { width:22px; height:22px; display:block; }
-.chat { flex:1; min-height:0; display:flex; flex-direction:column; gap:8px; overflow-y:auto; margin:0 -4px 10px; padding:0 4px; }
-.assist form.say { display:flex; gap:8px; align-items:center; }
-.assist form.say input { flex:1; min-width:0; height:42px; border-radius:12px; }
-.assist form.say > button { flex:none; width:42px; height:42px; padding:0; border-radius:12px; display:flex; align-items:center; justify-content:center; }
-.assist form.say > button svg { width:20px; height:20px; }
+@keyframes pop { from { opacity:0; transform:scale(.94) translateY(6px); } to { opacity:1; transform:none; } }
+.assist-h { display:flex; align-items:center; justify-content:space-between; padding:0 2px 8px 4px; }
+.assist-h b { font-size:15px; }
+.assist-x { background:transparent; color:var(--muted); padding:2px; }
+.assist-x svg { width:20px; height:20px; display:block; }
+.chat { flex:1 1 auto; min-height:48px; display:flex; flex-direction:column; gap:6px; overflow-y:auto; margin:0 -2px 8px; padding:0 2px; }
+.chat-tip { margin:6px 0 4px; text-align:center; color:var(--muted); font-size:12px; line-height:1.7; }
+.chat-tip:not(:only-child) { display:none; }
+.assist form.say { display:flex; gap:6px; align-items:center; background:var(--bg); border-radius:14px; padding:4px; }
+.assist form.say input { flex:1; min-width:0; height:36px; border:0; background:transparent; padding:0 4px; font-size:14px; }
+.assist form.say input:focus { outline:none; }
+.assist form.say > button { flex:none; width:36px; height:36px; padding:0; border-radius:11px; display:flex; align-items:center; justify-content:center; }
+.assist form.say > button svg { width:18px; height:18px; }
 @media (max-width:640px) {
   .fab { right:14px; bottom:calc(78px + env(safe-area-inset-bottom)); }
-  .assist { right:12px; bottom:calc(144px + env(safe-area-inset-bottom)); height:min(540px, calc(100dvh - 220px)); }
+  .assist { right:12px; bottom:calc(140px + env(safe-area-inset-bottom)); max-height:min(480px, calc(100dvh - 220px)); }
 }
-.bub { max-width:88%; padding:9px 13px; border-radius:16px; font-size:14px; line-height:1.5; white-space:pre-line; word-break:keep-all; overflow-wrap:anywhere; }
-.bub.me { align-self:flex-end; background:var(--accent); color:#fff; border-bottom-right-radius:6px; }
-.bub.bot { align-self:flex-start; background:var(--track); border-bottom-left-radius:6px; }
+.bub { max-width:86%; padding:7px 11px; border-radius:14px; font-size:13.5px; line-height:1.5; white-space:pre-line; word-break:keep-all; overflow-wrap:anywhere; }
+.bub.me { align-self:flex-end; background:var(--accent); color:#fff; border-bottom-right-radius:5px; }
+.bub.bot { align-self:flex-start; background:var(--track); border-bottom-left-radius:5px; }
 .bub.wait { color:var(--muted); }
-.bub .acts { display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; }
-.bub .acts button, .bub .acts a { font-size:13px; padding:6px 12px; border-radius:999px; text-decoration:none; }
+.bub .acts { display:flex; gap:6px; flex-wrap:wrap; margin-top:6px; }
+.bub .acts button, .bub .acts a { font-size:12px; padding:5px 10px; border-radius:999px; text-decoration:none; }
 .bub .acts a { background:var(--card); color:var(--accent); font-weight:700; }
-.chips { display:flex; gap:6px; overflow-x:auto; margin-bottom:10px; scrollbar-width:none; }
+.assist > :not(.chat) { flex:none; }
+.chips { display:flex; gap:4px; overflow-x:auto; margin-bottom:8px; scrollbar-width:none; }
 .chips::-webkit-scrollbar { display:none; }
-.calc-hint { font-size:13px; color:var(--accent); font-weight:700; margin:-2px 2px 8px; font-variant-numeric:tabular-nums; }
-.chips button { flex:none; background:transparent; color:var(--text); border:1px solid var(--line); border-radius:999px; padding:6px 12px; font-size:13px; font-weight:600; }
-.say .cam { flex:none; display:inline-flex; align-items:center; justify-content:center; width:42px; height:42px; border-radius:12px; background:var(--track); color:var(--text); cursor:pointer; }
-.say .cam svg { width:22px; height:22px; }
+.calc-hint { font-size:12px; color:var(--accent); font-weight:700; margin:-2px 4px 6px; font-variant-numeric:tabular-nums; }
+.chips button { flex:none; background:var(--bg); color:var(--muted); border:0; border-radius:999px; padding:5px 10px; font-size:12px; font-weight:600; }
+.say .cam { flex:none; display:inline-flex; align-items:center; justify-content:center; width:32px; height:36px; color:var(--muted); cursor:pointer; }
+.say .cam svg { width:20px; height:20px; }
 .actbar { display:flex; flex-direction:column; gap:10px; }
 .actbar .row2 { display:flex; gap:8px; flex-wrap:wrap; }
 .actbar .row2 a { padding:9px 16px; border-radius:10px; border:1px solid var(--line); color:var(--text); text-decoration:none; font-weight:700; }
@@ -384,20 +387,20 @@ CUR_KO = {"USD": "달러", "JPY": "엔"}
 
 
 def _assist_fab(x: dict | None = None) -> str:
-    """오른쪽 아래 작은 대화 버튼 → 눌러서 여는 도우미 (텔레그램에서 하던 기록·캡처·계산·명령)."""
+    """오른쪽 아래 작은 대화 버튼 → 눌러서 여는 채팅 (텔레그램에서 하던 기록·캡처·계산·명령)."""
     chips = "".join(f'<button type="button" data-say="{c}">{c}</button>'
                     for c in ("수익", "일정", "뉴스", "리포트", "백업", "도움말"))
     rates = json.dumps({"rates": (x or {}).get("current") or {}, "avg": (x or {}).get("avg") or {}}).replace("</", "<\\/")
-    return f"""<script>window.FXR={rates};</script><button type="button" class="fab" id="fab" aria-label="도우미 열기" aria-expanded="false" aria-controls="assist">
+    return f"""<script>window.FXR={rates};</script><button type="button" class="fab" id="fab" aria-label="채팅 열기" aria-expanded="false" aria-controls="assist">
       <span class="fab-chat">{ICON["chat"]}</span><span class="fab-x">{ICON["close"]}</span></button>
-    <section class="assist" id="assist" role="dialog" aria-label="도우미" hidden>
-      <div class="assist-h"><div><b>도우미</b><span class="small">환율 계산 · 기록 · 캡처 읽기</span></div>
+    <section class="assist" id="assist" role="dialog" aria-label="채팅" hidden>
+      <div class="assist-h"><b>채팅</b>
         <button type="button" class="assist-x" id="assist-x" aria-label="닫기">{ICON["close"]}</button></div>
-      <div class="chat" id="chat" aria-live="polite"><div class="bub bot hello">무엇을 도와드릴까요?\n• 100엔, $25, 5만원 → 바로 원화·외화로 계산\n• 30000엔 샀어 → 환전 기록\n• 토스 완료 화면은 📷로 올려 주세요</div></div>
+      <div class="chat" id="chat" aria-live="polite"><div class="chat-tip">100엔 → 환율 계산 · 30000엔 샀어 → 기록<br>토스 완료 화면은 카메라로 올려요</div></div>
       <div class="chips">{chips}</div>
       <div class="calc-hint" id="calc-hint" hidden></div>
-      <form class="say" id="say-f"><input id="say" placeholder="100엔 · $25 · 30000엔 샀어" autocomplete="off" enterkeyhint="send">
-        <label class="cam" aria-label="캡처 올리기">{ICON["camera"]}<input type="file" accept="image/*" id="cap" hidden></label>
+      <form class="say" id="say-f"><label class="cam" aria-label="캡처 올리기">{ICON["camera"]}<input type="file" accept="image/*" id="cap" hidden></label>
+        <input id="say" placeholder="메시지" autocomplete="off" enterkeyhint="send">
         <button aria-label="보내기">{ICON["send"]}</button></form>
       <script>{ASSIST_JS}</script></section>"""
 
@@ -622,7 +625,7 @@ def _tools(x: dict | None) -> str:
 ASSIST_JS = r"""(function(){
   var chat=document.getElementById("chat"),f=document.getElementById("say-f"),inp=document.getElementById("say"),cap=document.getElementById("cap");
   var fab=document.getElementById("fab"),box=document.getElementById("assist");
-  function openBox(o){box.hidden=!o;fab.setAttribute("aria-expanded",o?"true":"false");fab.setAttribute("aria-label",o?"도우미 닫기":"도우미 열기");
+  function openBox(o){box.hidden=!o;fab.setAttribute("aria-expanded",o?"true":"false");fab.setAttribute("aria-label",o?"채팅 닫기":"채팅 열기");
     try{sessionStorage.setItem("fx-chat-open",o?"1":"");}catch(e){}if(o){chat.scrollTop=chat.scrollHeight;if(innerWidth>640)inp.focus();}}
   fab.onclick=function(){openBox(box.hidden);};document.getElementById("assist-x").onclick=function(){openBox(false);};
   document.addEventListener("keydown",function(e){if(e.key==="Escape"&&!box.hidden)openBox(false);});
@@ -823,7 +826,7 @@ def toss_page(cur: str, foreign: str, krw: str) -> str:
                  f'<div class="tp-amt">{k:,}원</div><div class="tp-sub">≈ {escape(amt)}</div>'
                  f'<button class="tp-copy" id="copy" data-v="{k}">금액 복사</button></div>')
     body += ('<ol class="tp-steps"><li>토스에서 외화통장을 열어요</li><li>환전을 누르고 금액을 붙여넣어요</li>'
-             '<li>환전 후 알림의 [환전했어요]를 누르거나 도우미에 캡처를 올려 기록해요</li></ol></div>'
+             '<li>환전 후 알림의 [환전했어요]를 누르거나 채팅에 캡처를 올려 기록해요</li></ol></div>'
              '<div class="tp-bottom"><a class="tp-go" id="open" href="supertoss://">토스 앱 열기</a>'
              '<div class="tp-alt">앱이 안 열리면 <a href="https://toss.im">toss.im</a></div></div>')
     js = """<script>(function(){

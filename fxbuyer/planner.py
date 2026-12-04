@@ -263,7 +263,7 @@ def news_text(plan: dict) -> str:
 
 
 def news_brief(plan: dict, width: int = 60) -> str:
-    """앱 도우미용 뉴스 3줄: 달러 · 엔화 · 가까운 발표."""
+    """앱 채팅용 뉴스 3줄: 달러 · 엔화 · 가까운 발표."""
     w = plan.get("world") or {}
     b = (plan.get("briefing") or {}).get("text") or ""
     lines = []

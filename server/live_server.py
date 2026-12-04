@@ -2,7 +2,7 @@
 
 - 15초마다 하나은행 고시 매매기준율을 확인해 오늘 기록(fx.json)을 갱신
 - 오늘 최저가를 새로 찍으면 텔레그램 + 앱 알림(웹 푸시, fxbuyer/webpush.py) 발송
-- 앱 도우미: /plan/say(메시지), /plan/capture(캡처), /plan/act(알림 버튼), /plan/backup(백업 zip)
+- 앱 채팅: /plan/say(메시지), /plan/capture(캡처), /plan/act(알림 버튼), /plan/backup(백업 zip)
 - HTTP (기본 127.0.0.1:8787, 앞단 Caddy가 HTTPS 처리)
     GET /fx.json  : 웹페이지용 오늘 전체 기록 (GitHub Pages의 data/fx.json과 같은 형식)
     GET /rates    : 최신 고시만 (Cloudflare Worker와 같은 형식)
@@ -658,7 +658,7 @@ def _alert_cmd(st: dict, text: str) -> str:
 
 
 def handle_text(raw: str, out=_tg, brief: bool = False) -> None:
-    """명령·기록·계산 메시지 처리 (텔레그램 채팅과 앱 도우미 공통). brief: 앱 도우미용 짧은 답."""
+    """명령·기록·계산 메시지 처리 (텔레그램 채팅과 앱 채팅 공통). brief: 앱 채팅용 짧은 답."""
     text = extras.normalize_command(raw or "")
     cmd = text.split()[0].split("@")[0].lower() if text.split() else ""
     if cmd in ("/start", "/help"):
@@ -1002,7 +1002,7 @@ class Handler(BaseHTTPRequestHandler):
         self._send(code, json.dumps(obj, ensure_ascii=False).encode())
 
     def _app_post(self, path: str, n: int) -> None:
-        """앱 도우미(텔레그램 대신): 메시지·캡처·버튼 동작·알림 구독."""
+        """앱 채팅(텔레그램 대신): 메시지·캡처·버튼 동작·알림 구독."""
         if path == "/plan/capture":
             if n > MAX_UPLOAD:
                 return self._json({"error": "사진이 너무 커요 (8MB까지)"}, 413)
