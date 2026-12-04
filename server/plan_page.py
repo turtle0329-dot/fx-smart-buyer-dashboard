@@ -40,9 +40,14 @@ a { color:var(--accent); }
 .ring .v { font-size:18px; font-weight:800; fill:var(--text); }
 .ring .l { font-size:8px; fill:var(--muted); }
 :root[data-theme="dark"] .ring .arc { filter:drop-shadow(0 0 3px rgba(76,141,246,.35)); }
-.pill { display:inline-block; padding:1px 7px; border-radius:6px; font-size:12px; font-weight:700; color:var(--down);
-        background:var(--accent-soft); vertical-align:2px; margin-left:4px; }
-.pill.WAIT { color:var(--gray-2); background:var(--track); } .pill.NORMAL { color:var(--text); background:var(--track); }
+.pill { display:inline-flex; align-items:center; gap:5px; padding:3px 9px 3px 8px; border-radius:999px; font-size:12px; font-weight:700;
+        line-height:1.3; color:var(--accent); background:var(--accent-soft); vertical-align:3px; margin-left:6px; letter-spacing:-.2px; }
+.pill::before { content:""; width:6px; height:6px; border-radius:50%; background:currentColor; flex:none; }
+.pill.STRONG_BUY { color:#0b9b62; background:#e5f6ee; }
+.pill.NORMAL { color:var(--gray-2); background:var(--track); }
+.pill.WAIT { color:#d9700f; background:#fff1e3; }
+[data-theme="dark"] .pill.STRONG_BUY { color:#41cf8f; background:#163028; }
+[data-theme="dark"] .pill.WAIT { color:#f2a04e; background:#352617; }
 .big { font-size:26px; font-weight:800; letter-spacing:-.5px; font-variant-numeric:tabular-nums; margin-top:6px; }
 .small { font-size:12px; color:var(--muted); }
 .kv { display:grid; grid-template-columns:1fr auto; gap:4px 10px; font-size:13px; margin-top:14px; border-top:1px dashed var(--line); padding-top:12px; }
@@ -370,7 +375,7 @@ def _goal_card(g: dict) -> str:
     if held < bought - 1e-9:
         total += f'<div class="small">판매 후 남은 {f"${held:,.2f}" if cur == "USD" else f"¥{held:,.0f}"}</div>'
     return f"""<section class="card" data-cur="{escape(cur)}">
-      <p class="card-title">{escape(g["goal"])} <span class="pill {escape(g["level"])}">{escape(g["label"])}</span></p>
+      <p class="card-title">{escape(g["goal"])} <span class="pill {escape(g["level"])}">{escape(_strip_emoji(g["label"]))}</span></p>
       <p class="card-sub">{escape(kind)}{f" · 원금 {budget:,.0f}원" if budget else ""}</p>
       <div class="goal-top">{_ring(frac, f"{frac * 100:.0f}%", "원금 사용")}<div>{total}</div></div>
       {week}
