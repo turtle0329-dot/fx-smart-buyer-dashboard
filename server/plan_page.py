@@ -263,59 +263,56 @@ ICON = {
 
 
 def _goal_card(g: dict) -> str:
-    """목표 하나: 위는 '이번 주 살 금액'(할 일), 아래는 지금까지 현황."""
     cur = g["currency"]
-    money = (lambda v: f"${v:,.2f}") if cur == "USD" else (lambda v: f"¥{v:,.0f}")
     budget, spent = g.get("budget_krw"), g.get("spent_krw") or 0
+    frac = spent / budget if budget else 0
+    fx = (lambda v: f"{v:,.2f} USD") if cur == "USD" else (lambda v: f"{v:,.0f} JPY")
+    # 위: 지금까지 환전한 금액
+    avg = fmt(cur, g["avg_rate"]) if g.get("avg_rate") else None
     bought = g["bought_foreign"] or 0
-    # 머리: 이름 · 판단 · 기한
-    if g["type"] == "invest" and g.get("monthly_krw"):
-        meta = f'매달 {g["monthly_krw"]:,.0f}원'
-    elif g.get("deadline"):
-        dl = dt.date.fromisoformat(g["deadline"])
-        left = (dl - dt.datetime.now(KST).date()).days
-        meta = f'{dl.month}월 {dl.day}일 출발' + (f' · D-{left}' if left > 0 else "")
-    else:
-        meta = "출발일 미정"
-    head = (f'<div class="g-head"><b>{escape(g["goal"])}</b><span class="pill {escape(g["level"])}">{escape(g["label"])}</span>'
-            f'<span class="g-meta">{escape(meta)}</span></div>')
-    # 할 일: 이번 주 살 금액
+    big = f"${bought:,.2f}" if cur == "USD" else f"¥{bought:,.0f}"
+    total = (f'<div class="small">지금까지 환전</div><div class="big">{big}</div>'
+             f'<div class="small">{spent:,.0f}원 사용' + (f' · 평균 {avg}' if avg else "") + "</div>")
+    if budget:
+        total += f'<div class="small">남은 원금 {max(0, budget - spent):,.0f}원</div>'
+    # 아래: 이번 주 남은 권장 금액 + 토스 버튼
     if g["buy_krw"] and g["buy_krw"] >= 1000:
         q = f'cur={cur}&f={g["buy_foreign"]:.2f}&krw={g["buy_krw"]:.0f}'
-        todo = (f'<div class="g-lbl">이번 주에 살 금액</div><div class="g-amt">{g["buy_krw"]:,.0f}원</div>'
-                f'<div class="g-sub">약 {money(g["buy_foreign"])} · 지금 {escape(fmt(cur, g["rate"]))}</div>'
-                f'<a class="toss-btn block" href="/go/toss?{q}">토스에서 환전하기</a>')
+        week = (f'<div class="week"><div><div class="small">이번 주 남은 권장 금액</div>'
+                f'<div class="week-amt">{g["buy_krw"]:,.0f}원 <span class="small">≈ {fx(g["buy_foreign"])}</span></div>'
+                f'<div class="small">최저가 신호가 오면 텔레그램으로 알려요</div></div>'
+                f'<a class="toss-btn" href="/go/toss?{q}">토스에서 환전</a></div>')
     elif g["buy_krw"] is not None:
-        todo = (f'<div class="g-lbl">이번 주에 살 금액</div><div class="g-amt done">다 샀어요</div>'
-                f'<div class="g-sub">다음 주 월요일에 새로 계산해요 · 지금 {escape(fmt(cur, g["rate"]))}</div>')
+        week = '<div class="week"><div class="small">이번 주 몫은 다 샀어요</div></div>'
     else:
-        todo = '<div class="g-sub">목표 금액이 설정되지 않았어요</div>'
-    why = f'<p class="g-why">{escape(g["note"])}</p>' if g.get("note") else ""
-    # 현황
+        week = '<div class="week"><div class="small">목표 금액이 없어요</div></div>'
+    kind = (f'월 예산 {g["monthly_krw"]:,.0f}원' if g["type"] == "invest" and g.get("monthly_krw")
+            else f'출발일 {g.get("deadline") or "미정"}')
+    rows = [
+        ("점수", f'{g["score"]:+.2f} (기본 ×{g["mult"]})'),
+        ("120일 위치", f'하위 {g["percentile"] * 100:.0f}%'),
+        ("지금 환율", fmt(cur, g["rate"])),
+    ]
+    kv = "".join(f"<span>{escape(k)}</span><b>{escape(v)}</b>" for k, v in rows)
     held, cost = g.get("held", (bought, bought * (g.get("avg_rate") or 0)))
-    rows = [("지금까지 산 " + ("달러" if cur == "USD" else "엔화"), money(bought), "")]
-    if g.get("avg_rate"):
-        rows.append(("평균 환율", fmt(cur, g["avg_rate"]), ""))
-    if held < bought - 1e-9:
-        rows.append(("판매 후 남은 외화", money(held), ""))
-    if held > 0 and cost > 0:
+    if held > 0 and cost > 0:  # 지금 팔면 얼마인지 (가진 만큼, 평균가 대비)
         gain = held * g["rate"] - cost
-        rows.append(("지금 팔면", f"{gain:+,.0f}원 ({(held * g['rate'] / cost - 1) * 100:+.1f}%)", "up" if gain >= 0 else "down"))
+        pct = (held * g["rate"] / cost - 1) * 100
+        kv += (f'<span>지금 팔면</span><b class="{"up" if gain >= 0 else "down"}">'
+               f'{gain:+,.0f}원 ({pct:+.1f}%)</b>')
     if g.get("realized") is not None:
         r = g["realized"]
-        rows.append(("판 것 손익", f"{r:+,.0f}원", "up" if r >= 0 else "down"))
-    stat = "".join(f'<div class="g-row"><span>{escape(k)}</span><b class="{c}">{escape(v)}</b></div>' for k, v, c in rows)
-    bar = ""
-    if budget:
-        frac = max(0.0, min(1.0, spent / budget))
-        bar = (f'<div class="g-bar"><div class="g-row"><span>원금 {budget:,.0f}원 중</span>'
-               f'<b>{spent:,.0f}원 ({frac * 100:.0f}%)</b></div>'
-               f'<div class="bar"><i style="width:{frac * 100:.1f}%"></i></div></div>')
-    detail = (f'<details class="g-more"><summary>판단 근거</summary>'
-              f'<div class="g-row"><span>최근 120일 중 위치</span><b>낮은 쪽 {g["percentile"] * 100:.0f}%</b></div>'
-              f'<div class="g-row"><span>판단 점수</span><b>{g["score"]:+.2f} → 기본의 {g["mult"]}배</b></div></details>')
-    return f"""<section class="card goal" data-cur="{escape(cur)}">{head}{todo}{why}
-      <div class="g-stat">{bar}{stat}{detail}</div></section>"""
+        kv += f'<span>판 것 손익</span><b class="{"up" if r >= 0 else "down"}">{r:+,.0f}원</b>'
+    if held < bought - 1e-9:
+        total += f'<div class="small">판매 후 남은 {f"${held:,.2f}" if cur == "USD" else f"¥{held:,.0f}"}</div>'
+    return f"""<section class="card" data-cur="{escape(cur)}">
+      <p class="card-title">{escape(g["goal"])} <span class="pill {escape(g["level"])}">{escape(g["label"])}</span></p>
+      <p class="card-sub">{escape(kind)}{f" · 원금 {budget:,.0f}원" if budget else ""}</p>
+      <div class="goal-top">{_ring(frac, f"{frac * 100:.0f}%", "원금 사용")}<div>{total}</div></div>
+      {week}
+      <div class="small" style="margin-top:10px">{escape(g["note"])}</div>
+      <div class="kv">{kv}</div>
+    </section>"""
 
 
 JUMP = [("plan", "계획"), ("world", "정세"), ("calc", "계산기"), ("alerts", "목표 알림"), ("move", "오늘 변동"),
