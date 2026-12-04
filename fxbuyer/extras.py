@@ -331,18 +331,41 @@ def make_backup(files: list[Path], now: dt.datetime) -> tuple[str, bytes, list[s
 
 PROFIT_PCT = 3.0  # 기본: 내 평균 매입가보다 3% 오르면 첫 알림, 이후 1%p 더 오를 때마다
 CUR_NAME = {"USD": "달러", "JPY": "엔화"}
-PROFIT_HELP = ("형식: 수익 — 지금 팔면 얼마인지\n"
+PROFIT_HELP = ("형식: 수익 — 지금 팔면 얼마인지 (판 기록: '30000엔 팔았어')\n"
                "  수익 5 — 평균가보다 5% 오르면 알림 (기본 3%)\n"
                "  수익 끄기 — 알림 끄기")
 
 
-def holdings(purchases: list[Purchase]) -> dict[str, tuple[float, float]]:
-    """통화별 (산 외화 합계, 쓴 원화 합계)."""
+def holdings(purchases: list[Purchase], sales: list | None = None) -> dict[str, tuple[float, float]]:
+    """통화별 (지금 가진 외화, 그 외화의 원가). 판 만큼은 평균 매입가로 빼서 계산."""
     out: dict[str, tuple[float, float]] = {}
     for p in purchases:
         f, k = out.get(p.currency, (0.0, 0.0))
         out[p.currency] = (f + p.foreign_amount, k + p.krw)
+    for x in sales or []:
+        f, k = out.get(x.currency, (0.0, 0.0))
+        if f <= 0:
+            continue
+        sold = min(x.foreign_amount, f)
+        out[x.currency] = (f - sold, k * (f - sold) / f)
+    return {c: v for c, v in out.items() if v[0] > 1e-9}
+
+
+def realized(purchases: list[Purchase], sales: list) -> dict[str, float]:
+    """통화별 판 것의 손익(원) = 받은 원화 - 판 외화 × 평균 매입가."""
+    out: dict[str, float] = {}
+    for cur in {x.currency for x in sales}:
+        mine = [p for p in purchases if p.currency == cur]
+        f = sum(p.foreign_amount for p in mine)
+        avg = sum(p.krw for p in mine) / f if f else 0
+        out[cur] = sum(x.krw - x.foreign_amount * avg for x in sales if x.currency == cur)
     return out
+
+
+def sale_text(cur: str, foreign: float, krw: float, rate: float, gain: float | None, left: float) -> str:
+    g = f"\n  평균 매입가 대비 {gain:+,.0f}원" if gain is not None else ""
+    return (f"판매 기록: {_amt(cur, foreign)} → {krw:,.0f}원 ({fmt(cur, rate)}){g}\n"
+            f"  남은 {CUR_NAME[cur]} {_amt(cur, left)}")
 
 
 def _amt(cur: str, v: float) -> str:
@@ -372,7 +395,8 @@ def profit_alert(seen: dict, cur: str, price: float, foreign: float, krw: float,
             f"  (기준 바꾸기: 수익 5 · 끄기: 수익 끄기)")
 
 
-def profit_text(hold: dict[str, tuple[float, float]], current: dict[str, float], pct: float) -> str:
+def profit_text(hold: dict[str, tuple[float, float]], current: dict[str, float], pct: float,
+                real: dict[str, float] | None = None) -> str:
     lines = ["💰 지금 팔면"]
     for cur in ("USD", "JPY"):
         f, k = hold.get(cur, (0.0, 0.0))
@@ -383,7 +407,9 @@ def profit_text(hold: dict[str, tuple[float, float]], current: dict[str, float],
         lines.append(f"  {CUR_NAME[cur]} {_amt(cur, f)}: {f * p - k:+,.0f}원 ({(p / avg - 1) * 100:+.1f}%)\n"
                      f"    평균 {fmt(cur, avg)} → 지금 {fmt(cur, p)}")
     if len(lines) == 1:
-        lines.append("  아직 환전 기록이 없어요.")
+        lines.append("  가진 외화가 없어요.")
+    for cur, v in (real or {}).items():
+        lines.append(f"  이미 판 {CUR_NAME[cur]} 손익: {v:+,.0f}원")
     lines.append(f"알림: 평균보다 {pct:g}% 오르면" if pct > 0 else "알림: 꺼짐 (켜기: 수익 3)")
     return "\n".join(lines)
 

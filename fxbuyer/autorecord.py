@@ -12,7 +12,7 @@ import re
 NUM = r"(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)"
 CUR_WORDS = {"USD": r"(?:USD|usd|달러|\$|US\$)", "JPY": r"(?:JPY|jpy|엔(?!화로)|¥|円)"}
 BUY_WORDS = ("환전", "샀", "구매", "매수", "충전", "바꿨")
-SELL_WORDS = ("팔았", "매도", "원화로", "원화 환전", "재환전")
+SELL_WORDS = ("팔았", "팔아", "매도", "판매", "원화로", "원화 환전", "재환전")
 # 1단위당 원화의 그럴듯한 범위 (넘으면 잘못 읽은 것으로 봄)
 RATE_RANGE = {"USD": (500.0, 3000.0), "JPY": (3.0, 20.0)}
 
@@ -37,12 +37,12 @@ def clock(text: str) -> str | None:
 
 
 def parse(text: str) -> dict:
-    """→ {'kind': 'buy'|'sell'|'ignore'|'unknown', 'currency', 'foreign', 'krw', 'rate'(1단위)}"""
+    """→ {'kind': 'buy'|'sell'|'partial'|'ignore'|'unknown', 'currency', 'foreign', 'krw', 'rate'(1단위)}"""
     t = " ".join((text or "").split())
     if not any(w in t for w in BUY_WORDS + SELL_WORDS):
         return {"kind": "ignore"}
-    if any(w in t for w in SELL_WORDS):
-        return {"kind": "sell", "text": t}
+    sell = any(w in t for w in SELL_WORDS)
+    kind = "sell" if sell else "buy"
     f = _foreign(t)
     if not f:
         return {"kind": "unknown", "text": t}
@@ -64,10 +64,10 @@ def parse(text: str) -> dict:
     if foreign <= 0:
         return {"kind": "unknown", "text": t}
     if krw is None:  # '12 JPY 샀어요'처럼 외화 금액만 있음 → 서버가 지금 고시 환율로 채움
-        return {"kind": "partial", "currency": cur, "foreign": foreign, "text": t, "clock": clock(t)}
+        return {"kind": "partial", "sell": sell, "currency": cur, "foreign": foreign, "text": t, "clock": clock(t)}
     implied = krw / foreign
     lo, hi = RATE_RANGE[cur]
     if not lo <= implied <= hi:
         return {"kind": "unknown", "text": t}
     use = rate if rate is not None and lo <= rate <= hi else implied  # 토스가 알려준 환율이 있으면 그대로
-    return {"kind": "buy", "currency": cur, "foreign": foreign, "krw": round(krw), "rate": use, "clock": clock(t)}
+    return {"kind": kind, "currency": cur, "foreign": foreign, "krw": round(krw), "rate": use, "clock": clock(t)}

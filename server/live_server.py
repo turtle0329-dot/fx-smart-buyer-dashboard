@@ -164,7 +164,7 @@ def check_live(data: dict, quotes: dict) -> None:
     today = dt.datetime.now(KST).date().isoformat()
     moves = []
 
-    hold = extras.holdings(ledger.load_purchases())
+    hold = extras.holdings(ledger.load_purchases(), ledger.load_sales())
 
     def work(st):
         fired, st["alerts"] = extras.check_alerts(st.get("alerts", []), current)
@@ -238,7 +238,7 @@ def daily_extras(plan: dict, now: dt.datetime) -> None:
 def send_backup(reason: str) -> None:
     """개인 기록(환전 기록·상태·설정·금리 일정)을 zip으로 묶어 텔레그램으로 보낸다."""
     cfg_path = Path(os.environ.get("FX_CONFIG", ledger.DATA / "config.yaml"))
-    files = [ledger.PURCHASES, ledger.STATE, cfg_path, ledger.DATA / "cb_calendar.yaml"]
+    files = [ledger.PURCHASES, ledger.SALES, ledger.STATE, cfg_path, ledger.DATA / "cb_calendar.yaml"]
     with _plan_lock:  # 기록 중간에 묶이지 않게
         name, data, names = extras.make_backup(files, dt.datetime.now(KST))
     if not names:
@@ -351,9 +351,8 @@ def record_text(text: str, source: str) -> str:
         if source != "알림":
             telegram.send(f"{SRC[source]}에서 환전 내용을 찾지 못했어요. 토스의 '○○ JPY 샀어요' 화면이 맞는지 확인해 주세요.")
         return "ignored"
-    if r["kind"] == "sell":
-        telegram.send("외화를 원화로 바꾼 내용이에요. 남은 엔화가 바뀌었으면 '남은엔화 0'처럼 알려주세요.")
-        return "sell"
+    if r["kind"] == "sell" or (r["kind"] == "partial" and r.get("sell")):
+        return record_sale(r, source)
     if r["kind"] == "partial":
         rate = _current().get(r["currency"])
         if rate:
@@ -413,6 +412,45 @@ def record_text(text: str, source: str) -> str:
     return "recorded"
 
 
+def record_sale(r: dict, source: str) -> str:
+    """외화를 원화로 판 기록. 환전 계획(원금)은 그대로 두고, 가진 외화·수익 계산에만 반영."""
+    cur, foreign = r["currency"], r["foreign"]
+    rate, krw, est = r.get("rate"), r.get("krw"), False
+    if not rate:
+        rate = _current().get(cur)
+        if not rate:
+            telegram.send("지금 환율을 아직 못 받았어요. '30000엔 팔았어 276000원'처럼 받은 원화도 같이 보내주세요.")
+            return "no-rate"
+        krw, est = round(foreign * rate), True
+    rate = planner.normalize_rate(cur, rate)
+    today = dt.datetime.now(KST).date()
+    ps = ledger.load_purchases()
+    with _plan_lock:
+        have = extras.holdings(ps, ledger.load_sales()).get(cur, (0.0, 0.0))[0]
+        ledger.add_sale(ledger.Sale(today, cur, foreign, rate, krw))
+        left = extras.holdings(ps, ledger.load_sales()).get(cur, (0.0, 0.0))[0]
+    mine = [p for p in ps if p.currency == cur]
+    f = sum(p.foreign_amount for p in mine)
+    gain = krw - foreign * (sum(p.krw for p in mine) / f) if f else None
+
+    def fix_leftover(st):  # 여행 후 남은 엔화를 적어뒀으면 판 만큼 줄임
+        lo = st.get("leftover")
+        if cur == "JPY" and lo and lo.get("amount", 0) > 0:
+            lo["amount"] = max(0, lo["amount"] - foreign)
+    _mutate_state(fix_leftover)
+    _plan_wake.set()
+    note = "\n(받은 원화 정보가 없어서 지금 고시 환율로 계산했어요)" if est else ""
+    if foreign > have + 1e-6:
+        note += f"\n⚠️ 기록상 가진 {extras.CUR_NAME[cur]}({extras._amt(cur, have)})보다 많이 팔았어요. 틀렸으면 [되돌리기]를 누르세요."
+    try:
+        telegram.send_button(f"💸 {SRC_BY[source]} 판매를 기록했어요\n"
+                             f"{extras.sale_text(cur, foreign, krw, rate, gain, left)}{note}", "되돌리기",
+                             f"unsell:{cur}:{foreign:g}:{rate:.6f}:{today.isoformat()}")
+    except Exception as e:  # noqa: BLE001
+        print(f"[sale] 텔레그램 알림 실패: {e}", flush=True)
+    return "sold"
+
+
 def handle_photo(file_id: str, caption: str = "") -> str:
     """텔레그램으로 받은 토스 완료 화면 캡처 → Gemini로 글자 읽기 → 기록."""
     key = os.environ.get("GEMINI_API_KEY", "").strip()
@@ -436,13 +474,14 @@ BOUGHT_WORDS = ("샀", "환전했", "환전 했", "구매했", "바꿨")
 
 def _undo(data: str) -> str:
     try:
-        _, cur, foreign, rate, day = data.split(":")
+        kind, cur, foreign, rate, day = data.split(":")
+        remove = ledger.remove_sale if kind == "unsell" else ledger.remove_purchase
         with _plan_lock:
-            ok = ledger.remove_purchase(dt.date.fromisoformat(day), cur, float(foreign), float(rate))
+            ok = remove(dt.date.fromisoformat(day), cur, float(foreign), float(rate))
     except Exception as e:  # noqa: BLE001
         return f"되돌리기 실패: {e}"
     _plan_wake.set()
-    return "자동 기록을 지웠어요" if ok else "지울 기록을 찾지 못했어요 (이미 지웠을 수 있어요)"
+    return ("판매 기록을 지웠어요" if kind == "unsell" else "자동 기록을 지웠어요") if ok else "지울 기록을 찾지 못했어요 (이미 지웠을 수 있어요)"
 
 
 def _toss_link(cur: str, data: str) -> tuple[str, str] | None:
@@ -540,7 +579,7 @@ def telegram_loop() -> None:
             continue
         for ev in events:
             try:
-                if ev["kind"] == "button" and ev["data"].startswith("undo:"):
+                if ev["kind"] == "button" and ev["data"].startswith(("undo:", "unsell:")):
                     telegram.answer_button(ev["id"], ev["message_id"], ev["text"], _undo(ev["data"]))
                     continue
                 if ev["kind"] == "button" and ev["data"].startswith("buy:"):
@@ -583,20 +622,25 @@ def telegram_loop() -> None:
                     def prof(st, text=text):
                         return extras.handle_profit_cmd(text, st), st.get("profit_pct", extras.PROFIT_PCT)
                     reply, ppct = _mutate_state(prof)
-                    telegram.send(reply or extras.profit_text(extras.holdings(ledger.load_purchases()), _current(), ppct))
+                    ps, ss = ledger.load_purchases(), ledger.load_sales()
+                    telegram.send(reply or extras.profit_text(extras.holdings(ps, ss), _current(), ppct,
+                                                              extras.realized(ps, ss)))
                 elif cmd == "/backup":
                     send_backup("요청하신 백업")
                 elif ev["kind"] == "photo":  # 읽는 데 시간이 걸리니 따로 처리 (다른 명령이 막히지 않게)
                     telegram.send("📷 캡처를 읽는 중이에요… (보통 10~30초)")
                     threading.Thread(target=handle_photo, args=(ev["file_id"], ev.get("caption", "")),
                                      daemon=True).start()
+                elif not text.startswith("/") and any(w in text for w in autorecord.SELL_WORDS):
+                    record_text(text, "입력")  # '30000엔 팔았어', '100달러 팔았어 139000원'
                 elif not text.startswith("/") and any(w in text for w in BOUGHT_WORDS):
                     record_text(text, "입력")  # '30000엔 샀어', '100달러 샀어요 139500원'
                 elif not text.startswith("/"):
                     amt = extras.parse_amount(text)
                     telegram.send(extras.calc_text(*amt, _current(), _avg_rates()) if amt else
                                   "금액을 '3500엔', '$25', '5만원' 처럼 보내면 환산해 드려요.\n"
-                                  "명령: 뉴스 · 계획 · 리포트 · 알림 · 수익 · 백업 · 도움말 (앞에 / 없이 보내도 돼요)")
+                                  "명령: 뉴스 · 계획 · 리포트 · 알림 · 수익 · 백업 · 도움말 (앞에 / 없이 보내도 돼요)\n"
+                                  "기록: '30000엔 샀어' · '30000엔 팔았어'")
             except Exception as e:  # noqa: BLE001
                 print(f"[telegram] 처리 실패: {e}", flush=True)
 
@@ -790,7 +834,8 @@ class Handler(BaseHTTPRequestHandler):
         path = self.path.split("?")[0]
         if path == "/hook/toss":
             return self._hook()
-        if path not in ("/plan/record", "/plan/alert", "/plan/leftover", "/plan/delete", "/plan/login", "/plan/logout"):
+        if path not in ("/plan/record", "/plan/alert", "/plan/leftover", "/plan/delete", "/plan/delete_sale",
+                        "/plan/login", "/plan/logout"):
             return self._send(404, b'{"error":"not found"}')
         # 다른 사이트에서 몰래 보내는 요청 차단 (Origin/Referer가 이 서버여야 함)
         src = self.headers.get("Origin") or self.headers.get("Referer") or ""
@@ -805,7 +850,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self._authed():
             return
         if path != "/plan/record":
-            anchor = {"/plan/leftover": "#leftover", "/plan/delete": "#history"}.get(path, "#alerts")
+            anchor = {"/plan/leftover": "#leftover", "/plan/delete": "#history", "/plan/delete_sale": "#history"}.get(path, "#alerts")
             return self._redirect(self._tool_post(path, form), anchor)
         cfg = _cfg()
         try:
@@ -825,6 +870,11 @@ class Handler(BaseHTTPRequestHandler):
     def _tool_post(self, path: str, form: dict) -> str:
         f = {k: v[0] for k, v in form.items()}
         try:
+            if path == "/plan/delete_sale":
+                with _plan_lock:
+                    ok = ledger.remove_sale(dt.date.fromisoformat(f["date"]), f["cur"], float(f["foreign"]), float(f["rate"]))
+                _plan_wake.set()
+                return "판매 기록을 지웠어요." if ok else "지울 기록을 찾지 못했어요 (이미 지웠을 수 있어요)."
             if path == "/plan/delete":
                 with _plan_lock:
                     ok = ledger.remove_purchase(dt.date.fromisoformat(f["date"]), f["cur"],
@@ -853,6 +903,11 @@ class Handler(BaseHTTPRequestHandler):
                 plan = dict(plan, purchases=[
                     {"date": p.date.isoformat(), "goal": p.goal, "currency": p.currency, "foreign": p.foreign_amount,
                      "rate": p.rate, "krw": round(p.krw)} for p in ledger.load_purchases()[-50:]])
+                ps, ss = ledger.load_purchases(), ledger.load_sales()
+                plan["sales"] = [{"date": x.date.isoformat(), "currency": x.currency, "foreign": x.foreign_amount,
+                                  "rate": x.rate, "krw": round(x.krw)} for x in ss[-50:]]
+                plan["holdings"] = extras.holdings(ps, ss)
+                plan["realized"] = extras.realized(ps, ss)
             if path == "/plan.json":
                 return self._send(200, json.dumps(plan, ensure_ascii=False).encode())
             q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)

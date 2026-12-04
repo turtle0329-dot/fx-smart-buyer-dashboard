@@ -127,3 +127,16 @@ def test_profit_cmd():
     assert extras.normalize_command("수익 5") == "/profit 5"
     t = extras.profit_text({"JPY": (30000, 270000)}, {"JPY": 9.3}, 3)
     assert "+9,000원" in t and "+3.3%" in t
+
+
+def test_holdings_after_sale():
+    import datetime as dt
+    from fxbuyer import extras
+    from fxbuyer.ledger import Purchase, Sale
+    d = dt.date(2026, 12, 1)
+    ps = [Purchase(d, "여행", "JPY", 30000, 9.0, 270000), Purchase(d, "여행", "JPY", 10000, 9.4, 94000)]
+    ss = [Sale(d, "JPY", 20000, 9.5, 190000)]
+    f, k = extras.holdings(ps, ss)["JPY"]
+    assert f == 20000 and round(k) == 182000           # 평균 9.1원 × 2만엔
+    assert round(extras.realized(ps, ss)["JPY"]) == 8000  # 190000 - 20000×9.1
+    assert "JPY" not in extras.holdings(ps, ss + [Sale(d, "JPY", 20000, 9.5, 190000)])  # 다 팜

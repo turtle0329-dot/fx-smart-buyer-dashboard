@@ -16,6 +16,8 @@ DATA = Path(os.environ.get("FX_STATE_DIR", ROOT / "private"))
 PURCHASES = DATA / "purchases.csv"
 STATE = DATA / "state.json"
 FIELDS = ["date", "goal", "currency", "foreign_amount", "rate", "krw"]
+SALES = DATA / "sales.csv"  # 외화를 원화로 판 기록 (환전 계획의 원금 계산과는 따로)
+SALE_FIELDS = ["date", "currency", "foreign_amount", "rate", "krw"]
 
 
 @dataclass
@@ -63,6 +65,51 @@ def remove_purchase(when: dt.date, currency: str, foreign: float, rate: float) -
                 for q in ps:
                     w.writerow([q.date.isoformat(), q.goal, q.currency, q.foreign_amount, q.rate, round(q.krw)])
             tmp.replace(PURCHASES)
+            return True
+    return False
+
+
+@dataclass
+class Sale:
+    date: dt.date
+    currency: str
+    foreign_amount: float
+    rate: float  # 1단위당 원화
+    krw: float   # 받은 원화
+
+
+def load_sales() -> list[Sale]:
+    if not SALES.exists():
+        return []
+    with SALES.open(encoding="utf-8") as f:
+        return [Sale(dt.date.fromisoformat(r["date"]), r["currency"], float(r["foreign_amount"]),
+                     float(r["rate"]), float(r["krw"])) for r in csv.DictReader(f)]
+
+
+def add_sale(s: Sale) -> None:
+    DATA.mkdir(parents=True, exist_ok=True)
+    new = not SALES.exists()
+    with SALES.open("a", encoding="utf-8", newline="") as f:
+        w = csv.writer(f)
+        if new:
+            w.writerow(SALE_FIELDS)
+        w.writerow([s.date.isoformat(), s.currency, s.foreign_amount, s.rate, round(s.krw)])
+
+
+def remove_sale(when: dt.date, currency: str, foreign: float, rate: float) -> bool:
+    ss = load_sales()
+    for i in range(len(ss) - 1, -1, -1):
+        x = ss[i]
+        if (x.date == when and x.currency == currency and abs(x.foreign_amount - foreign) < 1e-6
+                and abs(x.rate - rate) <= rate * 0.001):
+            del ss[i]
+            tmp = SALES.with_suffix(".tmp")
+            with tmp.open("w", encoding="utf-8", newline="") as f:
+                w = csv.writer(f)
+                w.writerow(SALE_FIELDS)
+                for y in ss:
+                    w.writerow([y.date.isoformat(), y.currency, y.foreign_amount, y.rate, round(y.krw)])
+            tmp.replace(SALES)
             return True
     return False
 

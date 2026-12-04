@@ -254,11 +254,17 @@ def _goal_card(g: dict) -> str:
         ("지금 환율", fmt(cur, g["rate"])),
     ]
     kv = "".join(f"<span>{escape(k)}</span><b>{escape(v)}</b>" for k, v in rows)
-    if bought and g.get("avg_rate"):  # 지금 팔면 얼마인지 (평균가 대비)
-        gain = bought * (g["rate"] - g["avg_rate"])
-        pct = (g["rate"] / g["avg_rate"] - 1) * 100
+    held, cost = g.get("held", (bought, bought * (g.get("avg_rate") or 0)))
+    if held > 0 and cost > 0:  # 지금 팔면 얼마인지 (가진 만큼, 평균가 대비)
+        gain = held * g["rate"] - cost
+        pct = (held * g["rate"] / cost - 1) * 100
         kv += (f'<span>지금 팔면</span><b class="{"up" if gain >= 0 else "down"}">'
                f'{gain:+,.0f}원 ({pct:+.1f}%)</b>')
+    if g.get("realized") is not None:
+        r = g["realized"]
+        kv += f'<span>판 것 손익</span><b class="{"up" if r >= 0 else "down"}">{r:+,.0f}원</b>'
+    if held < bought - 1e-9:
+        total += f'<div class="small">판매 후 남은 {f"${held:,.2f}" if cur == "USD" else f"¥{held:,.0f}"}</div>'
     return f"""<section class="card" data-cur="{escape(cur)}">
       <p class="card-title">{escape(g["goal"])} <span class="pill {escape(g["level"])}">{escape(g["label"])}</span></p>
       <p class="card-sub">{escape(kind)}{f" · 원금 {budget:,.0f}원" if budget else ""}</p>
@@ -629,7 +635,13 @@ def render(plan: dict | None, cfg, error: str | None, msg: str, ext: dict | None
     pick = ('<div class="curpick" id="curpick"><div class="pills" role="tablist">'
             + "".join(f'<button type="button" role="tab" data-cur-btn="{c}">{"$ USD" if c == "USD" else "¥ JPY"}</button>'
                       for c in curs) + "</div></div>") if len(curs) > 1 else ""
-    goals = pick + '<div class="goals" id="plan">' + "".join(_goal_card(g) for g in plan["goals"]) + "</div>"
+    hold, real = plan.get("holdings"), plan.get("realized") or {}
+
+    def enrich(g: dict) -> dict:  # 판매 기록 반영 (같은 통화 목표가 하나일 때만)
+        if hold is None or sum(x["currency"] == g["currency"] for x in plan["goals"]) != 1:
+            return g
+        return dict(g, held=tuple(hold.get(g["currency"], (0.0, 0.0))), realized=real.get(g["currency"]))
+    goals = pick + '<div class="goals" id="plan">' + "".join(_goal_card(enrich(g)) for g in plan["goals"]) + "</div>"
 
     news_card = _world_card(plan, upd)
 
@@ -650,13 +662,25 @@ def render(plan: dict | None, cfg, error: str | None, msg: str, ext: dict | None
                 f'<input type="hidden" name="foreign" value="{p["foreign"]}"><input type="hidden" name="rate" value="{p["rate"]}">'
                 f'<button class="ghost">삭제</button></form></div>')
 
+    def sale(x: dict) -> str:
+        c = x["currency"]
+        amt = f'${x["foreign"]:,.2f}' if c == "USD" else f'¥{x["foreign"]:,.0f}'
+        return (f'<div class="rec" data-cur="{c}"><div><span class="pill">판매</span> <b>{amt}</b> '
+                f'<span class="rec-krw">+{x["krw"]:,.0f}원</span>'
+                f'<div class="small" style="white-space:nowrap">{escape(x["date"][5:].replace("-", "/"))} · {escape(fmt(c, x["rate"]))}</div></div>'
+                f'<form method="post" action="/plan/delete_sale" onsubmit="return confirm(\'이 판매 기록을 지울까요?\')">'
+                f'<input type="hidden" name="date" value="{escape(x["date"])}"><input type="hidden" name="cur" value="{c}">'
+                f'<input type="hidden" name="foreign" value="{x["foreign"]}"><input type="hidden" name="rate" value="{x["rate"]}">'
+                f'<button class="ghost">삭제</button></form></div>')
+
     purchases = list(reversed(plan["purchases"]))
-    recs = "".join(rec(p) for p in purchases)
+    rows = [(p["date"], 0, rec(p)) for p in purchases] + [(x["date"], 1, sale(x)) for x in plan.get("sales", [])]
+    recs = "".join(h for _, _, h in sorted(rows, key=lambda r: (r[0], r[1]), reverse=True))  # 최신순, 같은 날은 판매가 위
     recs += "".join(f'<div class="empty" data-cur="{c}">{"달러" if c == "USD" else "엔화"} 환전 기록이 아직 없어요.</div>'
                     for c in ("USD", "JPY") if purchases and not any(p["currency"] == c for p in purchases))
     table = ('<section class="card" id="history" style="margin-top:16px"><p class="card-title">환전 기록</p>'
              '<p class="card-sub">최근 50건</p>'
-             + (f'<div class="recs">{recs}</div>' if purchases else '<div class="empty">아직 기록이 없어요</div>')
+             + (f'<div class="recs">{recs}</div>' if rows else '<div class="empty">아직 기록이 없어요</div>')
              + "</section>")
     # 계획 탭 순서: 목표 카드 → 환전 기록 → (생활 도구 안의) 여행 후 남은 엔화
     return head + top + goals + table + news_card + _tools(ext) + tail + "</main></body></html>"

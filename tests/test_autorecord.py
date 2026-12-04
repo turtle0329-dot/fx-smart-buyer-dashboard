@@ -40,3 +40,11 @@ def test_clock():
     assert ar.clock("U+ 3:18 12 JPY") == "03:18"
     assert ar.clock("적용 환율 819.97원") is None
     assert ar.clock("오후 14:05 결제") == "14:05"
+
+
+def test_parse_sell_amounts():
+    r = ar.parse("30000엔 팔았어 276000원")
+    assert r["kind"] == "sell" and r["currency"] == "JPY" and r["foreign"] == 30000 and r["krw"] == 276000
+    r = ar.parse("100달러 팔았어")
+    assert r["kind"] == "partial" and r["sell"] and r["foreign"] == 100
+    assert ar.parse("30000엔 샀어")["kind"] == "partial" and not ar.parse("30000엔 샀어")["sell"]
