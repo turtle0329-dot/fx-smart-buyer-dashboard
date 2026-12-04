@@ -1,5 +1,5 @@
 // 앱 설치용 서비스 워커: 개인 데이터는 저장하지 않고, 인터넷이 끊겼을 때만 안내 페이지를 보여준다.
-const CACHE = "fx-shell-v1";
+const CACHE = "fx-shell-v2";
 const SHELL = ["/offline.html", "/icons/icon-192.png"];
 
 self.addEventListener("install", (e) => {
