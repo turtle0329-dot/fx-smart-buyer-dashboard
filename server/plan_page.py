@@ -399,6 +399,29 @@ def _world_card(plan: dict, upd: str) -> str:
             f'<p class="sub-h">📰 오늘의 환율 뉴스</p><div class="heads">{heads}</div></section>')
 
 
+def _auto_card(x: dict) -> str:
+    url = x.get("hook_url") or ""
+    if url:
+        box = (f'<div class="advice" style="word-break:break-all;font-size:12px">{escape(url)}</div>'
+               f'<button class="ghost" id="hook-copy" data-v="{escape(url)}" style="margin-top:8px">주소 복사</button>'
+               '<script>(function(){var b=document.getElementById("hook-copy");b.onclick=function(){var v=b.getAttribute("data-v");'
+               '(navigator.clipboard?navigator.clipboard.writeText(v):Promise.reject()).then(function(){b.textContent="복사했어요";},'
+               'function(){prompt("길게 눌러 복사하세요",v);});};})();</script>')
+    else:
+        box = '<div class="small">서버 주소 설정이 없어요. SSH에서 update.sh를 한 번 실행해 주세요.</div>'
+    return f"""<section class="card" id="autorec"><p class="card-title">🔗 토스 환전 자동 기록 (안드로이드)</p>
+      <p class="card-sub">토스에서 환전하면 오는 알림을 폰이 읽어 자동으로 기록해요. 이 주소는 비밀번호처럼 남에게 알려주지 마세요.</p>
+      {box}
+      <details style="margin-top:12px"><summary class="small" style="cursor:pointer">MacroDroid 설정 방법 보기</summary>
+      <ol class="small" style="line-height:1.8;padding-left:18px;margin:8px 0 0">
+        <li>플레이스토어에서 <b>MacroDroid</b> 설치 → 매크로 추가</li>
+        <li>트리거: <b>알림 → 알림 수신</b> → 앱 <b>토스</b> 선택 (알림 접근 권한 허용)</li>
+        <li>동작: <b>웹 상호작용 → HTTP 요청</b> → 방법 <b>POST</b>, URL에 위 주소 붙여넣기</li>
+        <li>본문(Body)에 <b>[notification_title] [notification]</b> 입력, 형식 text/plain</li>
+        <li>저장 후 매크로 <b>테스트 실행</b> → 텔레그램에 "연결 확인"이 오면 끝</li>
+      </ol></details></section>"""
+
+
 def _tools(x: dict | None) -> str:
     if not x:
         return ""
@@ -437,7 +460,7 @@ APP_JS = """<script>
   }
   // 폰: 아래 탭을 누르면 그 탭의 카드만 보임 (PC는 전체 표시)
   var tabs = document.querySelectorAll(".tabbar a");
-  var MAP = {curpick:"plan", plan:"plan", leftover:"plan", record:"plan", history:"plan", logout:"plan", world:"world", move:"world",
+  var MAP = {curpick:"plan", plan:"plan", leftover:"plan", autorec:"plan", record:"plan", history:"plan", logout:"plan", world:"world", move:"world",
              calc:"calc", alerts:"alerts", report:"report"};
   var mq = matchMedia("(max-width: 640px)"), cur = "plan";
   Object.keys(MAP).forEach(function(id){ var el = document.getElementById(id); if (el) el.setAttribute("data-sec", MAP[id]); });
@@ -608,4 +631,5 @@ def render(plan: dict | None, cfg, error: str | None, msg: str, ext: dict | None
     table = ('<section class="card" id="history"><p class="card-title">환전 기록</p><p class="card-sub">최근 50건</p>'
              + (f'<div class="scroll"><table><tr><th>날짜</th><th>목표</th><th>외화</th><th>환율</th><th>원화</th></tr>{rows}</table></div>'
                 if rows else '<div class="empty">아직 기록이 없습니다.</div>') + "</section>")
-    return head + top + goals + news_card + _tools(ext) + form + table + tail + "</main></body></html>"
+    auto = _auto_card(ext) if ext else ""
+    return head + top + goals + news_card + _tools(ext) + form + table + auto + tail + "</main></body></html>"

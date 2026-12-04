@@ -31,7 +31,7 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from fxbuyer import config, extras, freeview, intraday, ledger, naver, planner, telegram
+from fxbuyer import autorecord, config, extras, freeview, intraday, ledger, naver, planner, telegram
 from server import plan_page
 
 POLL_SEC = int(os.environ.get("FX_POLL_SEC", "15"))
@@ -271,7 +271,83 @@ def page_extras(month: str | None) -> dict:
         "move_pct": cfg.move_alert_pct if cfg else 1.0,
         "month": month, "months": months, "report": extras.monthly_stats(ps, daily, month),
         "leftover": lo, "leftover_advice": leftover_advice(lo["amount"]) if lo and lo.get("amount") else None,
+        "hook_url": hook_url(),
     }
+
+
+def hook_token() -> str:
+    """자동 기록 주소의 비밀값 (비밀번호에서 만들어짐 → 비밀번호를 바꾸면 주소도 바뀜)."""
+    if not PASSWORD:
+        return ""
+    return hmac.new(hashlib.sha256(b"fx-hook:" + PASSWORD.encode()).digest(), b"hook", hashlib.sha256).hexdigest()[:24]
+
+
+def hook_url() -> str:
+    base = os.environ.get("FX_PUBLIC_URL", "").rstrip("/")
+    return f"{base}/hook/toss?t={hook_token()}" if base.startswith("https://") and PASSWORD else ""
+
+
+def handle_hook(text: str) -> str:
+    """토스 알림 글자 → 자동 기록. 결과를 텔레그램으로 알리고 짧은 상태 문자열을 돌려준다."""
+    text = " ".join((text or "").split())[:500]
+    if not text or "테스트" in text or text in ("[notification_title] [notification]", "[notification]"):
+        telegram.send("✅ 자동 기록 연결 확인: 폰(MacroDroid) → 서버 전송이 잘 돼요.")
+        return "test"
+    r = autorecord.parse(text)
+    if r["kind"] == "ignore":
+        return "ignored"
+    if r["kind"] == "sell":
+        telegram.send("토스에서 외화를 원화로 바꾼 알림이에요. 남은 엔화가 바뀌었으면 '남은엔화 0'처럼 알려주세요.")
+        return "sell"
+    if r["kind"] == "partial":
+        rate = _current().get(r["currency"])
+        if rate:
+            r.update(kind="buy", krw=round(r["foreign"] * rate), rate=rate, estimated=True)
+    if r["kind"] != "buy":
+        telegram.send(f"토스 환전 알림을 받았는데 금액을 못 읽었어요.\n「{text[:200]}」\n"
+                      "직접 기록: 기록 JPY 30000 895  (이 문구를 Claude에게 보내주시면 읽게 고칠게요)")
+        return "unknown"
+    cfg = _cfg()
+    if not cfg:
+        return "no-config"
+    today = dt.datetime.now(KST).date()
+    key = hashlib.sha256(text.encode()).hexdigest()[:16]
+
+    def seen(st):  # 같은 알림이 30분 안에 다시 오면 무시
+        now = time.time()
+        lst = [x for x in st.get("hook_seen", []) if now - x[1] < 1800]
+        dup = any(x[0] == key for x in lst)
+        st["hook_seen"] = (lst + [[key, now]])[-50:]
+        return dup
+
+    if _mutate_state(seen):
+        return "duplicate"
+    cur, foreign = r["currency"], r["foreign"]
+    if any(p.date == today and p.currency == cur and abs(p.foreign_amount - foreign) <= foreign * 0.005
+           for p in ledger.load_purchases()):
+        telegram.send(f"토스 환전 {foreign:,g} {cur}는 이미 기록돼 있어요 (버튼으로 기록하신 것 같아요).")
+        return "already"
+    with _plan_lock:
+        msg = planner.record(cfg, cur, foreign, r["rate"])
+    note = "\n(환율은 알림에 없어서 지금 고시 환율로 계산했어요)" if r.get("estimated") else ""
+    _plan_wake.set()
+    try:  # 기록은 끝났으니 알림 실패는 기록 결과에 영향 없음
+        telegram.send_button(f"🤖 토스 환전을 자동 기록했어요\n{msg}{note}", "되돌리기",
+                             f"undo:{cur}:{foreign:g}:{r['rate']:.6f}:{today.isoformat()}")
+    except Exception as e:  # noqa: BLE001
+        print(f"[hook] 텔레그램 알림 실패: {e}", flush=True)
+    return "recorded"
+
+
+def _undo(data: str) -> str:
+    try:
+        _, cur, foreign, rate, day = data.split(":")
+        with _plan_lock:
+            ok = ledger.remove_purchase(dt.date.fromisoformat(day), cur, float(foreign), float(rate))
+    except Exception as e:  # noqa: BLE001
+        return f"되돌리기 실패: {e}"
+    _plan_wake.set()
+    return "자동 기록을 지웠어요" if ok else "지울 기록을 찾지 못했어요 (이미 지웠을 수 있어요)"
 
 
 def _toss_link(cur: str, data: str) -> tuple[str, str] | None:
@@ -364,6 +440,9 @@ def telegram_loop() -> None:
             continue
         for ev in events:
             try:
+                if ev["kind"] == "button" and ev["data"].startswith("undo:"):
+                    telegram.answer_button(ev["id"], ev["message_id"], ev["text"], _undo(ev["data"]))
+                    continue
                 if ev["kind"] == "button" and ev["data"].startswith("buy:"):
                     telegram.answer_button(ev["id"], ev["message_id"], ev["text"], _handle_button(ev["data"]))
                     continue
@@ -549,6 +628,32 @@ class Handler(BaseHTTPRequestHandler):
             self._send(401, b'{"error":"login required"}')
         return False
 
+    def _hook(self) -> None:
+        """MacroDroid가 보내는 토스 알림 (비밀 주소의 t 값으로 확인). 본문: 글자 그대로 / text= / {"text": ...}"""
+        if self._locked():
+            return self._send(429, b'{"error":"locked"}')
+        q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+        tok = hook_token()
+        if not tok or not hmac.compare_digest(q.get("t", [""])[0].encode(), tok.encode()):
+            self._fail()
+            return self._send(403, b'{"error":"token"}')
+        n = int(self.headers.get("Content-Length", "0") or 0)
+        raw = self.rfile.read(min(n, 8192)).decode("utf-8", "replace")
+        text = raw
+        try:
+            if raw.lstrip().startswith("{"):
+                text = str(json.loads(raw).get("text", ""))
+            elif raw.startswith("text="):
+                text = urllib.parse.parse_qs(raw).get("text", [""])[0]
+        except ValueError:
+            pass
+        try:
+            status = handle_hook(text)
+        except Exception as e:  # noqa: BLE001
+            print(f"[hook] 실패: {e}", flush=True)
+            status = "error"
+        self._send(200, json.dumps({"ok": status not in ("error",), "status": status}).encode())
+
     def _login(self, form: dict) -> None:
         pw = (form.get("password") or [""])[0]
         if self._locked():
@@ -570,6 +675,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):  # noqa: N802
         path = self.path.split("?")[0]
+        if path == "/hook/toss":
+            return self._hook()
         if path not in ("/plan/record", "/plan/alert", "/plan/leftover", "/plan/login", "/plan/logout"):
             return self._send(404, b'{"error":"not found"}')
         # 다른 사이트에서 몰래 보내는 요청 차단 (Origin/Referer가 이 서버여야 함)

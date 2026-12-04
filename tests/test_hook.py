@@ -1,0 +1,53 @@
+import datetime as dt
+
+import pytest
+
+from fxbuyer import ledger
+from fxbuyer.config import Config, Goal
+from server import live_server as L
+
+
+@pytest.fixture
+def env(tmp_path, monkeypatch):
+    monkeypatch.setattr(ledger, "DATA", tmp_path)
+    monkeypatch.setattr(ledger, "PURCHASES", tmp_path / "purchases.csv")
+    monkeypatch.setattr(ledger, "STATE", tmp_path / "state.json")
+    cfg = Config(goals=[Goal("미국주식", "invest", "USD", monthly_krw=500_000),
+                        Goal("일본여행", "travel", "JPY", target_krw=1_000_000, deadline=dt.date(2027, 2, 1))])
+    monkeypatch.setattr(L, "_cfg", lambda: cfg)
+    monkeypatch.setattr(L, "_current", lambda: {"USD": 1400.0, "JPY": 8.2})
+    sent = []
+    monkeypatch.setattr(L.telegram, "send", lambda t: sent.append(("send", t)))
+    monkeypatch.setattr(L.telegram, "send_button", lambda t, b, d, link=None: sent.append(("button", t, d)))
+    return sent
+
+
+def test_records_toss_screen_and_undo(env):
+    assert L.handle_hook("12 JPY 샀어요 환전 금액 98원 → 12 JPY 적용 환율 819.97원") == "recorded"
+    ps = ledger.load_purchases()
+    assert len(ps) == 1 and ps[0].goal == "일본여행" and ps[0].foreign_amount == 12 and round(ps[0].krw) == 98
+    kind, text, data = env[-1]
+    assert kind == "button" and "자동 기록" in text and data.startswith("undo:JPY:12:")
+    assert L.handle_hook("12 JPY 샀어요 환전 금액 98원 → 12 JPY 적용 환율 819.97원") == "duplicate"
+    assert "지웠어요" in L._undo(data) and ledger.load_purchases() == []
+
+
+def test_partial_uses_current_rate_and_manual_duplicate(env):
+    assert L.handle_hook("100 USD 샀어요") == "recorded"
+    assert "고시 환율로 계산" in env[-1][1]
+    assert L.handle_hook("100.00 USD 환전 완료 139,900원") == "already"  # 같은 날 같은 금액 → 중복 기록 안 함
+
+
+def test_test_unknown_ignore(env):
+    assert L.handle_hook("테스트") == "test" and "연결 확인" in env[-1][1]
+    assert L.handle_hook("이번 주 혜택") == "ignored"
+    assert L.handle_hook("환전이 완료됐어요") == "unknown" and "못 읽었어요" in env[-1][1]
+
+
+def test_hook_token(monkeypatch):
+    monkeypatch.setattr(L, "PASSWORD", "pw1")
+    t1 = L.hook_token()
+    monkeypatch.setattr(L, "PASSWORD", "pw2")
+    assert len(t1) == 24 and L.hook_token() != t1
+    monkeypatch.setattr(L, "PASSWORD", "")
+    assert L.hook_token() == ""

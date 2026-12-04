@@ -47,6 +47,26 @@ def add_purchase(p: Purchase) -> None:
         w.writerow([p.date.isoformat(), p.goal, p.currency, p.foreign_amount, p.rate, round(p.krw)])
 
 
+def remove_purchase(when: dt.date, currency: str, foreign: float, rate: float) -> bool:
+    """같은 날·통화·금액·환율(±0.1%)인 기록 하나를 지운다 (자동 기록 되돌리기용)."""
+    ps = load_purchases()
+    for i in range(len(ps) - 1, -1, -1):
+        p = ps[i]
+        if (p.date == when and p.currency == currency and abs(p.foreign_amount - foreign) < 1e-6
+                and abs(p.rate - rate) <= rate * 0.001):
+            del ps[i]
+            DATA.mkdir(parents=True, exist_ok=True)
+            tmp = PURCHASES.with_suffix(".tmp")
+            with tmp.open("w", encoding="utf-8", newline="") as f:
+                w = csv.writer(f)
+                w.writerow(FIELDS)
+                for q in ps:
+                    w.writerow([q.date.isoformat(), q.goal, q.currency, q.foreign_amount, q.rate, round(q.krw)])
+            tmp.replace(PURCHASES)
+            return True
+    return False
+
+
 def totals(purchases: list[Purchase], goal: str, today: dt.date) -> dict:
     mine = [p for p in purchases if p.goal == goal]
     week_start = today - dt.timedelta(days=today.weekday())
