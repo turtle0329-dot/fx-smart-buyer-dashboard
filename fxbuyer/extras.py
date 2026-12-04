@@ -328,6 +328,40 @@ def make_backup(files: list[Path], now: dt.datetime) -> tuple[str, bytes, list[s
     return f"fx-backup-{now:%Y%m%d}.zip", buf.getvalue(), names
 
 
+BACKUP_KEEP_DAYS = 30
+
+
+def save_daily_backup(folder: Path, files: list[Path], now: dt.datetime,
+                      keep: int = BACKUP_KEEP_DAYS) -> Path | None:
+    """서버 자동 백업: 하루 한 번 folder/fx-backup-YYYYMMDD.zip 저장, keep일 넘은 것은 지움.
+    오늘 것이 이미 있거나 묶을 파일이 없으면 None."""
+    name = f"fx-backup-{now:%Y%m%d}.zip"
+    path = folder / name
+    if path.exists():
+        return None
+    _, data, names = make_backup(files, now)
+    if not names:
+        return None
+    folder.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_bytes(data)
+    tmp.replace(path)
+    cutoff = f"fx-backup-{(now - dt.timedelta(days=keep)):%Y%m%d}.zip"
+    for old in folder.glob("fx-backup-*.zip"):
+        if old.name < cutoff:
+            old.unlink(missing_ok=True)
+    return path
+
+
+def latest_backup(folder: Path) -> str:
+    """가장 최근 자동 백업 날짜 'YYYY-MM-DD' (없으면 '')."""
+    zips = sorted(folder.glob("fx-backup-*.zip")) if folder.is_dir() else []
+    if not zips:
+        return ""
+    d = zips[-1].stem.removeprefix("fx-backup-")
+    return f"{d[:4]}-{d[4:6]}-{d[6:]}"
+
+
 # ---------- 산 값보다 오르면 팔기 알림 ----------
 
 PROFIT_PCT = 3.0  # 기본: 내 평균 매입가보다 3% 오르면 첫 알림, 이후 1%p 더 오를 때마다

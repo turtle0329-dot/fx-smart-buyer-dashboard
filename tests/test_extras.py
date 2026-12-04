@@ -140,3 +140,22 @@ def test_holdings_after_sale():
     assert f == 20000 and round(k) == 182000           # 평균 9.1원 × 2만엔
     assert round(extras.realized(ps, ss)["JPY"]) == 8000  # 190000 - 20000×9.1
     assert "JPY" not in extras.holdings(ps, ss + [Sale(d, "JPY", 20000, 9.5, 190000)])  # 다 팜
+
+
+def test_save_daily_backup(tmp_path):
+    import datetime as dt
+    from fxbuyer import extras
+    src = tmp_path / "purchases.csv"
+    src.write_text("date\n", encoding="utf-8")
+    folder = tmp_path / "backups"
+    folder.mkdir()
+    (folder / "fx-backup-20261101.zip").write_bytes(b"old")   # 30일 넘음 → 지움
+    (folder / "fx-backup-20261120.zip").write_bytes(b"keep")
+    now = dt.datetime(2026, 12, 6, 10)
+    p = extras.save_daily_backup(folder, [src], now)
+    assert p and p.name == "fx-backup-20261206.zip"
+    assert sorted(f.name for f in folder.iterdir()) == ["fx-backup-20261120.zip", "fx-backup-20261206.zip"]
+    assert extras.save_daily_backup(folder, [src], now) is None      # 하루 한 번만
+    assert extras.latest_backup(folder) == "2026-12-06"
+    assert extras.save_daily_backup(tmp_path / "x", [tmp_path / "없음"], now) is None
+    assert extras.latest_backup(tmp_path / "x") == ""

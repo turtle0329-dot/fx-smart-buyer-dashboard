@@ -286,19 +286,38 @@ def daily_extras(plan: dict, now: dt.datetime) -> None:
         notify(m)
 
 
+BACKUP_DIR = ledger.DATA / "backups"  # 서버 자동 백업 (매일 1개, 30일 보관)
+
+
+def _backup_files() -> list[Path]:
+    cfg_path = Path(os.environ.get("FX_CONFIG", ledger.DATA / "config.yaml"))
+    return [ledger.PURCHASES, ledger.SALES, ledger.STATE, cfg_path, ledger.DATA / "cb_calendar.yaml",
+            ledger.DATA / "push_subs.json"]
+
+
 def backup_zip() -> tuple[str, bytes, list[str]]:
     """개인 기록(환전 기록·상태·설정·금리 일정)을 zip으로."""
-    cfg_path = Path(os.environ.get("FX_CONFIG", ledger.DATA / "config.yaml"))
-    files = [ledger.PURCHASES, ledger.SALES, ledger.STATE, cfg_path, ledger.DATA / "cb_calendar.yaml"]
     with _plan_lock:  # 기록 중간에 묶이지 않게
-        return extras.make_backup(files, dt.datetime.now(KST))
+        return extras.make_backup(_backup_files(), dt.datetime.now(KST))
+
+
+def auto_backup() -> None:
+    """하루 한 번 서버 안에 자동 저장 (직접 받을 필요 없음)."""
+    try:
+        with _plan_lock:
+            p = extras.save_daily_backup(BACKUP_DIR, _backup_files(), dt.datetime.now(KST))
+        if p:
+            print(f"[backup] 자동 백업 저장: {p}", flush=True)
+    except Exception as e:  # noqa: BLE001
+        print(f"[backup] 자동 백업 실패: {e}", flush=True)
 
 
 def send_backup(reason: str, out=_tg) -> None:
     """백업 zip을 텔레그램으로 보낸다. 앱에서 요청하면 내려받기 링크를 준다."""
     if out is not _tg and out is not notify:
-        out("🗂 백업 파일을 내려받으세요. (환전 기록·설정이 담긴 zip, 다른 사람에게 보내지 마세요)",
-            link=("백업 받기", "/plan/backup"))
+        last = extras.latest_backup(BACKUP_DIR)
+        out(f"🗂 서버가 매일 자동으로 저장해요 (최근 {last or '오늘 중'}, {extras.BACKUP_KEEP_DAYS}일 보관).\n"
+            "직접 받을 필요는 없고, 서버를 옮길 때만 받으세요.", link=("백업 받기", "/plan/backup"))
         return
     name, data, names = backup_zip()
     if not names:
@@ -584,6 +603,7 @@ def plan_loop() -> None:
     while True:
         _plan_wake.wait(PLAN_EVERY_SEC)
         _plan_wake.clear()
+        auto_backup()
         try:
             plan = refresh_plan()
             if not plan or not alerts_on():
@@ -721,7 +741,7 @@ def handle_text(raw: str, out=_tg, brief: bool = False) -> None:
         amt = extras.parse_amount(text)
         out(extras.calc_text(*amt, _current(), _avg_rates()) if amt else
             "금액을 '3500엔', '$25', '5만원' 처럼 보내면 환산해 드려요.\n"
-            "명령: 뉴스 · 계획 · 리포트 · 알림 · 수익 · 백업 · 도움말 (앞에 / 없이 보내도 돼요)\n"
+            "명령: 뉴스 · 계획 · 리포트 · 알림 · 수익 · 도움말 (앞에 / 없이 보내도 돼요)\n"
             "기록: '30000엔 샀어' · '30000엔 팔았어'")
 
 
