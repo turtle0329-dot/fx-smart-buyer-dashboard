@@ -95,6 +95,8 @@ button.ghost { background:transparent; color:var(--muted); border:1px solid var(
 .meter .th { position:absolute; top:-3px; width:1px; height:16px; background:var(--line); border-left:1px dashed var(--muted); }
 .up { color:var(--up); } .down { color:var(--down); }
 .save { font-size:24px; font-weight:800; font-variant-numeric:tabular-nums; }
+.cum { display:flex; flex-direction:column; gap:2px; padding:12px 14px; margin:4px 0 12px; border-radius:14px; background:var(--track); }
+.cum b { font-size:20px; font-weight:800; font-variant-numeric:tabular-nums; color:var(--accent); }
 .advice { white-space:pre-line; font-size:14px; background:var(--accent-soft); border-radius:10px; padding:12px 14px; margin-top:12px; }
 .scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; }
 .scroll table { min-width:560px; }
@@ -498,9 +500,16 @@ def _report_card(x: dict) -> str:
                  f'<div class="small" style="margin-bottom:12px">그달 평균 환율 대비 {escape(extras.won(r["save_mean"]))}</div>') if has else ""
         body = (total + '<div class="scroll"><table><tr><th>통화</th><th>횟수</th><th>환전</th><th>내 평균</th>'
                 f'<th>1일 대비</th><th>월평균 대비</th></tr>{trs}</table></div>')
+    tot = x.get("report_total") or {}
+    cum = ""
+    if tot.get("months"):
+        pct = tot["save_mean"] / tot["krw"] * 100 if tot.get("krw") else 0
+        miss = f' · {len(tot["skipped"])}개월은 자료 없어 빠짐' if tot.get("skipped") else ""
+        cum = (f'<div class="cum"><span class="small">처음부터 누적 ({len(tot["months"])}개월, 월평균 환율 대비)</span>'
+               f'<b>{escape(extras.won(tot["save_mean"]))}</b><span class="small">환전 {tot["krw"]:,.0f}원의 {pct:+.2f}%{miss}</span></div>')
     return f"""<section class="card wide" id="report"><p class="card-title">월간 리포트</p>
       <p class="card-sub">나눠 사서 아낀 금액 · 매달 1일 알림으로도 와요</p>
-      {sel}<div style="margin-top:12px">{body}</div></section>"""
+      {cum}{sel}<div style="margin-top:12px">{body}</div></section>"""
 
 
 def _leftover_card(x: dict) -> str:

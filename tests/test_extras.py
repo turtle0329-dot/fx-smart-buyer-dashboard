@@ -159,3 +159,20 @@ def test_save_daily_backup(tmp_path):
     assert extras.latest_backup(folder) == "2026-12-06"
     assert extras.save_daily_backup(tmp_path / "x", [tmp_path / "없음"], now) is None
     assert extras.latest_backup(tmp_path / "x") == ""
+
+
+def test_total_savings():
+    import datetime as dt
+    from fxbuyer import extras
+    from fxbuyer.ledger import Purchase
+    d = dt.date
+    ps = [Purchase(d(2026, 11, 5), "여행", "JPY", 10000, 9.0, 90000),       # 11월 평균 9.1 → 1,000원 아낌
+          Purchase(d(2026, 12, 2), "여행", "JPY", 10000, 9.2, 92000),       # 12월 평균 9.1 → 1,000원 더 씀
+          Purchase(d(2026, 6, 2), "여행", "JPY", 10000, 9.2, 92000)]        # 자료 없음 → 빠짐
+    daily = {"JPY": [(d(2026, 11, 3), 9.0), (d(2026, 11, 20), 9.2), (d(2026, 12, 1), 9.1)]}
+    t = extras.total_savings(ps, daily)
+    assert t["months"] == ["2026-11", "2026-12"] and t["skipped"] == ["2026-06"] and abs(t["save_mean"]) < 1e-6
+    daily["JPY"].append((d(2026, 12, 3), 9.3))                                # 12월 평균 9.2 → 차이 없음
+    t = extras.total_savings(ps, daily)
+    assert round(t["save_mean"]) == 1000 and "누적 2개월: 월평균 환율 대비 1,000원 아낌" in extras.total_line(t)
+    assert "누적" in extras.monthly_report(ps, daily, "2026-11")

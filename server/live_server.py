@@ -393,6 +393,7 @@ def page_extras(month: str | None) -> dict:
         "alerts": st.get("alerts", []), "telegram": telegram.enabled(),
         "move_pct": cfg.move_alert_pct if cfg else 1.0,
         "month": month, "months": months, "report": extras.monthly_stats(ps, daily, month),
+        "report_total": extras.total_savings(ps, daily),
         "leftover": lo, "leftover_advice": leftover_advice(lo["amount"], fresh=False) if lo and lo.get("amount") else None,
         "hook_url": hook_url(),
         "macro": _state.get("macro"),

@@ -200,6 +200,28 @@ def monthly_stats(purchases: list[Purchase], daily: dict[str, list[tuple[dt.date
     return {"month": month, "items": items, "save_first": t1, "save_mean": t2}
 
 
+def total_savings(purchases: list[Purchase], daily: dict[str, list[tuple[dt.date, float]]]) -> dict:
+    """처음부터 지금까지: 달마다 '그달 평균 환율' 대비 아낀 금액의 합 (일별 환율이 있는 달만, 서버는 120일치)."""
+    months = sorted({p.date.isoformat()[:7] for p in purchases})
+    total, counted, krw = 0.0, [], 0.0
+    for m in months:
+        st = monthly_stats(purchases, daily, m)
+        ok = [it for it in st["items"] if it["mean"] is not None]
+        if ok:
+            total += sum(it["save_mean"] for it in ok)
+            krw += sum(it["krw"] for it in ok)
+            counted.append(m)
+    return {"save_mean": total, "months": counted, "krw": krw, "skipped": [m for m in months if m not in counted]}
+
+
+def total_line(tot: dict) -> str:
+    if not tot["months"]:
+        return ""
+    pct = tot["save_mean"] / tot["krw"] * 100 if tot["krw"] else 0
+    s = f"누적 {len(tot['months'])}개월: 월평균 환율 대비 {won(tot['save_mean'])} ({pct:+.2f}%)"
+    return s + (f" · {len(tot['skipped'])}개월은 환율 자료가 없어 빠짐" if tot["skipped"] else "")
+
+
 def monthly_report(purchases: list[Purchase], daily: dict[str, list[tuple[dt.date, float]]], month: str) -> str:
     st = monthly_stats(purchases, daily, month)
     head = f"📊 {month} 환전 리포트"
@@ -217,6 +239,9 @@ def monthly_report(purchases: list[Purchase], daily: dict[str, list[tuple[dt.dat
             lines.append("  (비교할 일별 환율이 없어 절약액은 생략)")
     if any(it["first"] is not None for it in st["items"]):
         lines += ["", f"합계: 1일 일괄 대비 {won(st['save_first'])}, 월평균 대비 {won(st['save_mean'])}"]
+    tl = total_line(total_savings(purchases, daily))
+    if tl:
+        lines.append(tl)
     return "\n".join(lines)
 
 
