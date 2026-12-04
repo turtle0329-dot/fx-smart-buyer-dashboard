@@ -21,6 +21,7 @@ from pathlib import Path
 import requests
 
 from fxbuyer import ledger
+from .plain import plain
 
 _lock = threading.Lock()
 
@@ -170,14 +171,14 @@ def vapid_header(endpoint: str, priv=None, pub: str | None = None, sub: str | No
 # ── 보내기 ─────────────────────────────────────────────
 def message(text: str, *, action: tuple[str, str] | None = None, url: str = "/plan", tag: str | None = None) -> dict:
     """알림 내용. 첫 줄 = 제목, 나머지 = 본문. action = (버튼 이름, 서버 동작 data)."""
-    lines = [x for x in (text or "").strip().splitlines()]
+    lines = [x for x in plain(text or "").strip().splitlines()]
     title = (lines[0] if lines else "환전 알림")[:80]
     body = "\n".join(lines[1:]).strip()[:600]
     m = {"title": title, "body": body, "url": url}
     if tag:
         m["tag"] = tag
     if action:
-        m["action"] = {"label": action[0][:30], "data": action[1][:120]}
+        m["action"] = {"label": plain(action[0])[:30], "data": action[1][:120]}
     return m
 
 

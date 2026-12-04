@@ -176,3 +176,12 @@ def test_total_savings():
     t = extras.total_savings(ps, daily)
     assert round(t["save_mean"]) == 1000 and "누적 2개월: 월평균 환율 대비 1,000원 아낌" in extras.total_line(t)
     assert "누적" in extras.monthly_report(ps, daily, "2026-11")
+
+
+def test_plain():
+    from fxbuyer.plain import plain
+    assert plain("🔔 USD 오늘 최저가\n  · 뉴스 제목") == "USD 오늘 최저가\n  · 뉴스 제목"
+    assert plain("⚡📈 USD 급등 +1.20%") == "USD 급등 +1.20%"
+    assert plain("알림의 [✅ 환전했어요] 버튼") == "알림의 [환전했어요] 버튼"
+    assert plain("✈️ D-3 2/10 일본여행 출발") == "D-3 2/10 일본여행 출발"
+    assert plain("1,000원 → 900원 · ① ② ≈ ■") == "1,000원 → 900원 · ① ② ≈ ■"   # 기호는 그대로

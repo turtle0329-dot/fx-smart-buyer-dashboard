@@ -32,6 +32,7 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from fxbuyer.plain import plain
 from fxbuyer import autorecord, config, extras, freeview, gemini, intraday, ledger, livemarket, naver, planner, policyrate, telegram, vision, webpush
 from server import plan_page
 
@@ -107,11 +108,11 @@ class Collect:
         self.items: list[dict] = []
 
     def __call__(self, text, button=None, link=None):
-        it = {"text": text}
+        it = {"text": plain(text)}
         if button:
-            it["button"] = {"label": button[0], "data": button[1]}
+            it["button"] = {"label": plain(button[0]), "data": button[1]}
         if link:
-            it["link"] = {"label": link[0], "url": link[1]}
+            it["link"] = {"label": plain(link[0]), "url": link[1]}
         self.items.append(it)
 
 
@@ -769,7 +770,7 @@ def telegram_loop() -> None:
                     telegram.answer_button(ev["id"], ev["message_id"], ev["text"], do_action(ev["data"]))
                     continue
                 if ev["kind"] == "photo":  # 읽는 데 시간이 걸리니 따로 처리 (다른 명령이 막히지 않게)
-                    telegram.send("📷 캡처를 읽는 중이에요… (보통 10~30초)")
+                    telegram.send("캡처를 읽는 중이에요… (보통 10~30초)")
                     threading.Thread(target=handle_photo, args=(ev["file_id"], ev.get("caption", "")),
                                      daemon=True).start()
                     continue
@@ -1122,7 +1123,7 @@ class Handler(BaseHTTPRequestHandler):
                     out(f"처리하지 못했어요: {type(e).__name__}")
             return self._json({"replies": out.items or [{"text": "(답할 내용이 없어요. '도움말'을 보내보세요)"}]})
         if path == "/plan/act":
-            msg = do_action(str(body.get("data", "")))
+            msg = plain(do_action(str(body.get("data", ""))))
             if "json" in self.headers.get("Accept", "") or "json" in self.headers.get("Content-Type", ""):
                 return self._json({"text": msg})
             return self._redirect(msg, "#plan")

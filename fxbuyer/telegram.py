@@ -5,6 +5,8 @@ import os
 
 import requests
 
+from .plain import plain
+
 API = "https://api.telegram.org/bot{token}/{method}"
 
 
@@ -22,6 +24,7 @@ def _call(method: str, **params):
 def send(text: str) -> None:
     if not enabled():
         return
+    text = plain(text)
     for i in range(0, len(text), 4000):  # 텔레그램 메시지 길이 제한
         _call("sendMessage", chat_id=os.environ["TELEGRAM_CHAT_ID"], text=text[i:i + 4000],
               disable_web_page_preview=True)
@@ -63,6 +66,7 @@ def set_commands(commands: list[tuple[str, str]]) -> None:
 
 
 def send_link(text: str, label: str, url: str) -> None:
+    text, label = plain(text), plain(label)
     if enabled() and url.startswith("https://"):
         _call("sendMessage", chat_id=os.environ["TELEGRAM_CHAT_ID"], text=text[:4000],
               disable_web_page_preview=True, reply_markup={"inline_keyboard": [[{"text": label, "url": url}]]})
@@ -72,6 +76,7 @@ def send_button(text: str, button_text: str, callback_data: str, link: tuple[str
     """버튼 1개(누르면 서버로 콜백) + 선택: 링크 버튼 1개 (예: 토스 열기)."""
     if not enabled():
         return
+    text, button_text = plain(text), plain(button_text)
     rows = [[{"text": button_text, "callback_data": callback_data[:64]}]]
     if link and link[1].startswith("https://"):
         rows.insert(0, [{"text": link[0], "url": link[1]}])
@@ -123,6 +128,7 @@ def download_file(file_id: str, max_bytes: int = 8_000_000) -> tuple[bytes, str]
 
 def answer_button(callback_id: str, message_id: int, old_text: str, result: str) -> None:
     """버튼을 누른 뒤: 토스트 표시 + 버튼 제거하고 결과를 메시지에 덧붙임."""
+    result = plain(result)
     _call("answerCallbackQuery", callback_query_id=callback_id, text=result[:190])
     _call("editMessageText", chat_id=os.environ["TELEGRAM_CHAT_ID"], message_id=message_id,
-          text=(old_text + "\n\n✅ " + result)[:4000])
+          text=(plain(old_text) + "\n\n" + result)[:4000])

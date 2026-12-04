@@ -92,7 +92,7 @@ def test_subs_and_send(env, monkeypatch):
     n = webpush.send(webpush.message("🔔 엔화 최저가\n지금 8.2원", action=("✅ 환전했어요", "buy:1:30000:8.2")))
     assert n == 1 and [s["endpoint"] for s in webpush.load_subs()] == ["https://push.example/a"]  # 만료 구독 삭제
     m = json.loads(got[0][1])
-    assert m["title"] == "🔔 엔화 최저가" and m["action"]["data"] == "buy:1:30000:8.2"
+    assert m["title"] == "엔화 최저가" and m["action"]["label"] == "환전했어요" and m["action"]["data"] == "buy:1:30000:8.2"
     assert got[0][2]["Content-Encoding"] == "aes128gcm" and got[0][2]["Authorization"].startswith("vapid t=")
 
 

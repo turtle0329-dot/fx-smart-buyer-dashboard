@@ -681,11 +681,11 @@ ASSIST_JS = r"""(function(){
   function rt(c,r){return c==="JPY"?n(r*100,2)+"원/100엔":n(r,2)+"원/달러";}
   function calc(a,short){var out=[];
     if(a.cur==="KRW"){["USD","JPY"].forEach(function(c){var r=R.rates[c];if(r)out.push(short?fx(c,a.v/r):"  ≈ "+fx(c,a.v/r)+"  (지금 "+rt(c,r)+")");});
-      return short?n(a.v,0)+"원 ≈ "+out.join(" · "):"💱 "+n(a.v,0)+"원은\n"+out.join("\n");}
+      return short?n(a.v,0)+"원 ≈ "+out.join(" · "):n(a.v,0)+"원은\n"+out.join("\n");}
     var cs=a.cur?[a.cur]:["JPY","USD"];  // 단위 없이 숫자만: 엔·달러 둘 다
     cs.forEach(function(c){var r=R.rates[c];if(!r)return;
       if(short){out.push(fx(c,a.v)+" ≈ "+n(a.v*r,0)+"원");return;}
-      out.push("💱 "+fx(c,a.v)+" ≈ "+n(a.v*r,0)+"원\n  지금 환율 "+rt(c,r)+(R.avg[c]?"\n  내가 산 평균가 "+rt(c,R.avg[c])+" 기준 "+n(a.v*R.avg[c],0)+"원":""));});
+      out.push(fx(c,a.v)+" ≈ "+n(a.v*r,0)+"원\n  지금 환율 "+rt(c,r)+(R.avg[c]?"\n  내가 산 평균가 "+rt(c,R.avg[c])+" 기준 "+n(a.v*R.avg[c],0)+"원":""));});
     return out.join(short?" · ":"\n\n");}
   inp.addEventListener("input",function(){var a=parse(inp.value),t=a&&calc(a,true);var end=chat.scrollTop+chat.clientHeight>=chat.scrollHeight-4;hint.hidden=!t;hint.textContent=t||"";if(end)chat.scrollTop=chat.scrollHeight;});
   f.addEventListener("submit",function(e){e.preventDefault();var t=inp.value;inp.value="";hint.hidden=true;
@@ -700,7 +700,7 @@ ASSIST_JS = r"""(function(){
       URL.revokeObjectURL(u);c.toBlob(function(b){ok(b||file);},"image/jpeg",0.9);};
     img.onerror=function(){URL.revokeObjectURL(u);ok(file);};img.src=u;});}
   cap.addEventListener("change",function(){var file=cap.files[0];cap.value="";if(!file)return;
-    bubble({me:1,text:"📷 캡처 1장"},true);var w=bubble({text:"캡처를 읽는 중이에요… (보통 10~30초)",wait:1});
+    bubble({me:1,text:"캡처 1장"},true);var w=bubble({text:"캡처를 읽는 중이에요… (보통 10~30초)",wait:1});
     shrink(file).then(function(b){return post("/plan/capture",b,b.type||"image/jpeg");}).then(function(j){done(j.replies||[{text:j.error}],w);}).catch(function(e){fail(w,e);});});
 })();"""
 
