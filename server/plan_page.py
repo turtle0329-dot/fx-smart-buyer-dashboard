@@ -253,11 +253,12 @@ button.link { background:transparent; color:var(--muted); font-size:13px; font-w
 .fab:active { transform:scale(.94); }
 .fab svg { width:28px; height:28px; stroke-width:2.2; }
 .fab .fab-x { display:none; }
+.fab[aria-expanded="true"] { display:none; }  /* 채팅이 열리면 버튼은 숨김 → 바깥을 누르면 닫히고 다시 보임 */
 .fab[aria-expanded="true"] .fab-chat { display:none; }
 .fab[aria-expanded="true"] .fab-x { display:flex; }
 .fab[aria-expanded="true"] .fab-x svg { width:22px; height:22px; }
 [data-theme="dark"] .fab { box-shadow:0 6px 18px rgba(0,0,0,.5); }
-.assist { position:fixed; right:16px; bottom:calc(84px + env(safe-area-inset-bottom)); z-index:41; width:min(340px, calc(100vw - 24px));
+.assist { position:fixed; right:16px; bottom:calc(20px + env(safe-area-inset-bottom)); z-index:41; width:min(340px, calc(100vw - 24px));
           max-height:min(500px, calc(100dvh - 180px)); background:var(--card); border-radius:20px; display:flex; flex-direction:column;
           box-shadow:0 12px 40px rgba(25,31,40,.2); padding:12px 12px 12px; transform-origin:bottom right; animation:pop .16s ease-out; }
 .assist[hidden] { display:none; }
@@ -275,7 +276,7 @@ button.link { background:transparent; color:var(--muted); font-size:13px; font-w
 .assist form.say > button svg { width:18px; height:18px; }
 @media (max-width:640px) {
   .fab { right:14px; bottom:calc(78px + env(safe-area-inset-bottom)); }
-  .assist { right:12px; bottom:calc(140px + env(safe-area-inset-bottom)); max-height:min(480px, calc(100dvh - 220px)); }
+  .assist { right:12px; bottom:calc(78px + env(safe-area-inset-bottom)); max-height:min(480px, calc(100dvh - 160px)); }
 }
 .bub { max-width:86%; padding:7px 11px; border-radius:14px; font-size:13.5px; line-height:1.5; white-space:pre-line; word-break:keep-all; overflow-wrap:anywhere; }
 .bub.me { align-self:flex-end; background:var(--accent); color:#fff; border-bottom-right-radius:5px; }
