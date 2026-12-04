@@ -95,6 +95,7 @@ button.ghost { background:transparent; color:var(--muted); border:1px solid var(
          padding:6px 12px; font-size:13px; border-radius:999px; }
 main { position:relative; }
 .tabbar { display:none; }
+.curpick { display:none; }
 .install { display:none; align-items:center; gap:10px; background:var(--card); border:1px solid var(--line);
            border-radius:14px; padding:10px 12px; margin-bottom:14px; font-size:13px; }
 .install img { width:36px; height:36px; border-radius:9px; flex:none; }
@@ -116,6 +117,13 @@ main { position:relative; }
   body.tabbed [data-sec]:not(.tab-on), body.tabbed #tools { display:none !important; }
   body.tabbed .tools { margin-top:16px; }
   body.tabbed header { margin-bottom:10px; padding-top:4px; }
+  body.tabbed .curpick { display:flex; justify-content:center; margin:0 0 12px; }
+  body.tabbed .curpick .pills { display:inline-flex; gap:6px; background:var(--card); border:1px solid var(--line);
+                                border-radius:999px; padding:4px; }
+  body.tabbed .curpick button { background:transparent; color:var(--muted); padding:8px 26px; border-radius:999px; font-size:15px; }
+  body.tabbed .curpick button[aria-selected="true"] { background:var(--accent); color:#fff; }
+  :root[data-theme="dark"] body.tabbed .curpick button[aria-selected="true"] { box-shadow:0 0 14px rgba(91,194,242,.55); }
+  body.tabbed.cur-filter [data-cur]:not(.cur-on) { display:none !important; }
   body.tabbed header h1 { font-size:19px; }
   body.tabbed header .sub { display:none; }
   body.tabbed .modes { margin:0 0 12px; }
@@ -187,7 +195,7 @@ def _goal_card(g: dict) -> str:
         ("지금 환율", fmt(cur, g["rate"])),
     ]
     kv = "".join(f"<span>{escape(k)}</span><b>{escape(v)}</b>" for k, v in rows)
-    return f"""<section class="card">
+    return f"""<section class="card" data-cur="{escape(cur)}">
       <p class="card-title">{escape(g["goal"])} <span class="pill {escape(g["level"])}">{escape(g["label"])}</span></p>
       <p class="card-sub">{escape(kind)}{f" · 원금 {budget:,.0f}원 중 사용" if budget else ""}</p>
       <div class="goal-top">{_ring(frac, f"{frac * 100:.0f}%", "원금 사용")}<div>{action}</div></div>
@@ -293,7 +301,7 @@ def _leftover_card(x: dict) -> str:
     adv = f'<div class="advice">{escape(x["leftover_advice"])}</div>' if x.get("leftover_advice") else ""
     clear = ('<form method="post" action="/plan/leftover" style="margin-top:8px"><input type="hidden" name="amount" value="0">'
              '<button class="ghost">다 썼어요 (지우기)</button></form>') if amt else ""
-    return f"""<section class="card" id="leftover"><p class="card-title">🧳 여행 후 남은 엔화</p>
+    return f"""<section class="card" id="leftover" data-cur="JPY"><p class="card-title">🧳 여행 후 남은 엔화</p>
       <p class="card-sub">보관할지 원화로 되팔지 알려드리고, 엔화가 비쌀 때(최근 120일 상위 20%) 주 1회 알림을 보내요.</p>
       <form method="post" action="/plan/leftover"><input name="amount" inputmode="numeric" required placeholder="남은 엔화 예: 30000" value="{amt}">
         <button>판단 받기</button></form>{adv}{clear}</section>"""
@@ -395,7 +403,7 @@ APP_JS = """<script>
   }
   // 폰: 아래 탭을 누르면 그 탭의 카드만 보임 (PC는 전체 표시)
   var tabs = document.querySelectorAll(".tabbar a");
-  var MAP = {plan:"plan", leftover:"plan", record:"plan", history:"plan", logout:"plan", world:"world", move:"world",
+  var MAP = {curpick:"plan", plan:"plan", leftover:"plan", record:"plan", history:"plan", logout:"plan", world:"world", move:"world",
              calc:"calc", alerts:"alerts", report:"report"};
   var mq = matchMedia("(max-width: 640px)"), cur = "plan";
   Object.keys(MAP).forEach(function(id){ var el = document.getElementById(id); if (el) el.setAttribute("data-sec", MAP[id]); });
@@ -405,7 +413,7 @@ APP_JS = """<script>
     if (!mq.matches) { document.body.classList.remove("tabbed"); return; }
     document.body.classList.add("tabbed");
     document.querySelectorAll("[data-sec]").forEach(function(el){ el.classList.toggle("tab-on", el.getAttribute("data-sec") === cur); });
-    try { localStorage.setItem("fx-tab", cur); } catch(e) {}
+    try { localStorage.setItem("fx-plantab", cur); } catch(e) {}
     if (top) scrollTo(0, 0);
   }
   if (tabs.length) {
@@ -415,10 +423,28 @@ APP_JS = """<script>
       history.replaceState(null, "", "#" + a.dataset.tab);
     }); });
     var h = location.hash.slice(1), saved = "plan";
-    try { saved = localStorage.getItem("fx-tab") || "plan"; } catch(e) {}
+    try { saved = localStorage.getItem("fx-plantab") || "plan"; } catch(e) {}
     show(MAP[h] ? h : saved, false);
     if (MAP[h] && mq.matches) { var el = document.getElementById(h); if (el) setTimeout(function(){ el.scrollIntoView(); }, 0); }
     (mq.addEventListener ? mq.addEventListener("change", function(){ show(cur, false); }) : mq.addListener(function(){ show(cur, false); }));
+  }
+  // 계획 탭: 실시간 환율 화면처럼 달러/엔화 전환 (선택은 실시간 화면과 공유)
+  var pills = document.querySelectorAll("[data-cur-btn]");
+  function pickCur(c){
+    document.body.classList.add("cur-filter");
+    document.querySelectorAll("[data-cur]").forEach(function(el){ el.classList.toggle("cur-on", el.getAttribute("data-cur") === c); });
+    pills.forEach(function(b){ b.setAttribute("aria-selected", b.getAttribute("data-cur-btn") === c); });
+    var sel = document.querySelector('#record select[name="goal"]'), rate = document.querySelector('#record input[name="rate"]');
+    if (sel) for (var i = 0; i < sel.options.length; i++) if (sel.options[i].getAttribute("data-cur") === c) {
+      sel.selectedIndex = i; if (rate && sel.options[i].getAttribute("data-rate") !== "0.00") rate.value = sel.options[i].getAttribute("data-rate"); break;
+    }
+    try { localStorage.setItem("fx-tab", c); } catch(e) {}
+  }
+  if (pills.length) {
+    pills.forEach(function(b){ b.addEventListener("click", function(){ pickCur(b.getAttribute("data-cur-btn")); }); });
+    var c0 = "USD"; try { c0 = localStorage.getItem("fx-tab") || "USD"; } catch(e) {}
+    if (!document.querySelector('[data-cur-btn="' + c0 + '"]')) c0 = pills[0].getAttribute("data-cur-btn");
+    pickCur(c0);
   }
 })();
 </script>"""
@@ -482,11 +508,17 @@ def render(plan: dict | None, cfg, error: str | None, msg: str, ext: dict | None
                 + _tools(ext) + tail + "</main></body></html>")
 
     upd = dt.datetime.fromtimestamp(plan["updated"], KST).strftime("%m/%d %H:%M")
-    goals = '<div class="goals" id="plan">' + "".join(_goal_card(g) for g in plan["goals"]) + "</div>"
+    curs = [c for c in ("USD", "JPY") if any(g["currency"] == c for g in plan["goals"])]
+    pick = ('<div class="curpick" id="curpick"><div class="pills" role="tablist">'
+            + "".join(f'<button type="button" role="tab" data-cur-btn="{c}">{"$ USD" if c == "USD" else "¥ JPY"}</button>'
+                      for c in curs) + "</div></div>") if len(curs) > 1 else ""
+    goals = pick + '<div class="goals" id="plan">' + "".join(_goal_card(g) for g in plan["goals"]) + "</div>"
 
     news_card = _world_card(plan, upd)
 
-    opts = "".join(f'<option value="{escape(g.name)}">{escape(g.name)} ({g.currency})</option>' for g in (cfg.goals if cfg else []))
+    rates = {g["goal"]: g["rate"] * (100 if g["currency"] == "JPY" else 1) for g in plan["goals"]}
+    opts = "".join(f'<option value="{escape(g.name)}" data-cur="{g.currency}" data-rate="{rates.get(g.name, 0):.2f}">'
+                   f'{escape(g.name)} ({g.currency})</option>' for g in (cfg.goals if cfg else []))
     first = plan["goals"][0] if plan["goals"] else None
     rate_hint = ""
     if first:
@@ -501,7 +533,7 @@ def render(plan: dict | None, cfg, error: str | None, msg: str, ext: dict | None
       </form></section>"""
 
     rows = "".join(
-        f'<tr><td>{p["date"]}</td><td>{escape(p["goal"])}</td><td>{p["foreign"]:,.2f} {p["currency"]}</td>'
+        f'<tr data-cur="{p["currency"]}"><td>{p["date"]}</td><td>{escape(p["goal"])}</td><td>{p["foreign"]:,.2f} {p["currency"]}</td>'
         f'<td>{fmt(p["currency"], p["rate"])}</td><td>{p["krw"]:,.0f}원</td></tr>'
         for p in reversed(plan["purchases"]))
     table = ('<section class="card" id="history"><p class="card-title">환전 기록</p><p class="card-sub">최근 50건</p>'
