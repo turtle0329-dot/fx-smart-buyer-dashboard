@@ -233,6 +233,29 @@ main .theme, body.tabbed .theme { position:static; width:40px; height:40px; padd
 .tx-del { background:transparent; color:var(--muted); padding:4px 2px; font-size:12px; font-weight:600; }
 button.link { background:transparent; color:var(--muted); font-size:13px; font-weight:600; padding:8px; }
 .logout { margin-top:4px; }
+/* 도우미 (텔레그램 대신 앱에서) */
+.chat { display:flex; flex-direction:column; gap:8px; max-height:340px; overflow-y:auto; margin:4px 0 12px; }
+.chat:empty { display:none; }
+.bub { max-width:88%; padding:9px 13px; border-radius:16px; font-size:14px; line-height:1.5; white-space:pre-line; word-break:keep-all; overflow-wrap:anywhere; }
+.bub.me { align-self:flex-end; background:var(--accent); color:#fff; border-bottom-right-radius:6px; }
+.bub.bot { align-self:flex-start; background:var(--track); border-bottom-left-radius:6px; }
+.bub.wait { color:var(--muted); }
+.bub .acts { display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; }
+.bub .acts button, .bub .acts a { font-size:13px; padding:6px 12px; border-radius:999px; text-decoration:none; }
+.bub .acts a { background:var(--card); color:var(--accent); font-weight:700; }
+.chips { display:flex; gap:6px; overflow-x:auto; margin-bottom:10px; scrollbar-width:none; }
+.chips::-webkit-scrollbar { display:none; }
+.chips button { flex:none; background:transparent; color:var(--text); border:1px solid var(--line); border-radius:999px; padding:6px 12px; font-size:13px; font-weight:600; }
+.tools form.say { flex-wrap:nowrap; }
+.say .cam { flex:none; display:inline-flex; align-items:center; justify-content:center; width:42px; height:42px; border-radius:12px; background:var(--track); color:var(--text); cursor:pointer; }
+.say .cam svg { width:22px; height:22px; }
+.actbar { display:flex; flex-direction:column; gap:10px; }
+.actbar .row2 { display:flex; gap:8px; flex-wrap:wrap; }
+.actbar .row2 a { padding:9px 16px; border-radius:10px; border:1px solid var(--line); color:var(--text); text-decoration:none; font-weight:700; }
+.pushst { font-size:14px; margin:2px 0 12px; }
+.pushst b { color:var(--accent); }
+.btns { display:flex; gap:8px; flex-wrap:wrap; }
+a.btnlike { display:inline-block; padding:9px 16px; border-radius:10px; border:1px solid var(--line); color:var(--text); text-decoration:none; font-weight:700; font-size:14px; }
 """
 
 
@@ -257,6 +280,7 @@ ICON = {
     "calc": _svg('<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8.5 12h.01M12 12h.01M15.5 12h.01M8.5 16h.01M12 16h.01M15.5 16h.01"/>'),
     "alerts": _svg('<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>'),
     "report": _svg('<path d="M4 20h16M7 16v-5M12 16V7M17 16v-8"/>'),
+    "camera": _svg('<path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>'),
     "moon": _svg('<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>'),
     "sun": _svg('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'),
 }
@@ -280,7 +304,7 @@ def _goal_card(g: dict) -> str:
         q = f'cur={cur}&f={g["buy_foreign"]:.2f}&krw={g["buy_krw"]:.0f}'
         week = (f'<div class="week"><div><div class="small">이번 주 남은 권장 금액</div>'
                 f'<div class="week-amt">{g["buy_krw"]:,.0f}원 <span class="small">≈ {fx(g["buy_foreign"])}</span></div>'
-                f'<div class="small">최저가 신호가 오면 텔레그램으로 알려요</div></div>'
+                f'<div class="small">최저가 신호가 오면 알림으로 알려요</div></div>'
                 f'<a class="toss-btn" href="/go/toss?{q}">토스에서 환전</a></div>')
     elif g["buy_krw"] is not None:
         week = '<div class="week"><div class="small">이번 주 몫은 다 샀어요</div></div>'
@@ -338,6 +362,46 @@ def _calc_card(x: dict) -> str:
       a.addEventListener("input",go);c.addEventListener("change",go);}})();</script></section>"""
 
 
+def _assist_card(x: dict) -> str:
+    """텔레그램에서 하던 일(기록·캡처·계산·명령)을 앱 안에서."""
+    chips = "".join(f'<button type="button" data-say="{c}">{c}</button>'
+                    for c in ("수익", "계획", "뉴스", "리포트", "백업", "도움말"))
+    return f"""<section class="card" id="assist"><p class="card-title">도우미</p>
+      <p class="card-sub">"30000엔 샀어"처럼 보내면 기록, 금액만 보내면 계산해요. 토스 완료 화면은 캡처를 올리세요</p>
+      <div class="chat" id="chat" aria-live="polite"></div>
+      <div class="chips">{chips}</div>
+      <form class="say" id="say-f"><input id="say" placeholder="30000엔 샀어 · 3500엔 · 수익" autocomplete="off" enterkeyhint="send">
+        <label class="cam" aria-label="캡처 올리기">{ICON["camera"]}<input type="file" accept="image/*" id="cap" hidden></label>
+        <button>보내기</button></form>
+      <script>{ASSIST_JS}</script></section>"""
+
+
+def _app_card(x: dict) -> str:
+    n = x.get("push_devices", 0)
+    tg = "텔레그램 연결됨" if x["telegram"] else "텔레그램 꺼짐"
+    off = "" if x.get("push") else '<div class="note">서버에 알림 기능이 아직 없어요. update.sh를 한 번 실행해 주세요.</div>'
+    return f"""<section class="card" id="appnoti"><p class="card-title">앱 알림 · 백업</p>
+      <p class="card-sub">최저가·목표 환율·급변·금요일 남은 금액을 이 폰으로 알려요 · 알림 받는 기기 {n}대 · {tg}</p>
+      <div class="pushst" id="push-st">확인 중…</div>
+      <div class="btns"><button type="button" id="push-on" hidden>이 기기에서 알림 받기</button>
+        <button type="button" class="ghost" id="push-test" hidden style="padding:9px 14px;font-size:14px">테스트</button>
+        <button type="button" class="ghost" id="push-off" hidden style="padding:9px 14px;font-size:14px">끄기</button>
+        <a class="btnlike" href="/plan/backup" download>백업 받기</a></div>{off}
+      <script>{PUSH_JS}</script></section>"""
+
+
+def _act_banner(x: dict | None) -> str:
+    """앱 알림을 눌러 열었을 때(아이폰은 알림에 버튼이 없음): 기록/되돌리기 확인."""
+    a = (x or {}).get("act")
+    if not a:
+        return ""
+    label = "되돌리기" if a["data"].startswith(("undo:", "unsell:")) else "환전했어요 (기록)"
+    toss = f'<a href="{escape(a["toss"])}">토스 열기</a>' if a.get("toss") else ""
+    return (f'<section class="card actbar" id="act"><b>{escape(a["desc"])}</b><div class="row2">{toss}'
+            f'<form method="post" action="/plan/act" style="display:inline"><input type="hidden" name="data" value="{escape(a["data"])}">'
+            f'<button>{label}</button></form></div></section>')
+
+
 def _alerts_card(x: dict) -> str:
     items = "".join(
         f'<li><span>{escape(a["cur"])} <b>{escape(fmt(a["cur"], a["rate"]))}</b> {"이하로 내려가면" if a["op"] == "<=" else "이상으로 오르면"}</span>'
@@ -346,9 +410,10 @@ def _alerts_card(x: dict) -> str:
         for i, a in enumerate(x["alerts"], 1))
     cur = x["current"]
     ph = lambda c: (f'{cur[c] * (100 if c == "JPY" else 1):,.0f}' if cur.get(c) else "")  # noqa: E731
-    warn = "" if x["telegram"] else '<div class="note">텔레그램이 연결되지 않아 알림이 가지 않아요.</div>'
+    warn = "" if x["telegram"] or x.get("push_devices") else \
+        '<div class="note">알림 받을 곳이 없어요. 아래 \'앱 알림\'을 켜 주세요.</div>'
     return f"""<section class="card" id="alerts"><p class="card-title">목표 환율 알림</p>
-      <p class="card-sub">도달하면 텔레그램으로 한 번 알려요 (엔화는 100엔 기준)</p>
+      <p class="card-sub">도달하면 앱 알림·텔레그램으로 한 번 알려요 (엔화는 100엔 기준)</p>
       {f'<ul class="list">{items}</ul>' if items else '<div class="empty" style="padding:6px 0 14px">없어요</div>'}
       <form method="post" action="/plan/alert"><input type="hidden" name="action" value="add">
         <select name="cur"><option value="JPY">엔화</option><option value="USD">달러</option></select>
@@ -375,7 +440,7 @@ def _move_card(x: dict) -> str:
                  f'<span class="{"up" if chg >= 0 else "down"}"><b>{chg:+.2f}%</b></span></div>'
                  f'<div class="small" style="margin:2px 0 0 54px">지금 {escape(fmt(c, p))} · 전일 {escape(fmt(c, prev))}</div></div>')
     return f"""<section class="card" id="move"><p class="card-title">오늘 변동</p>
-      <p class="card-sub">점선(±{pct:g}%)을 넘으면 텔레그램 알림</p>
+      <p class="card-sub">점선(±{pct:g}%)을 넘으면 알림</p>
       <div class="move">{rows}</div>
 </section>"""
 
@@ -402,7 +467,7 @@ def _report_card(x: dict) -> str:
         body = (total + '<div class="scroll"><table><tr><th>통화</th><th>횟수</th><th>환전</th><th>내 평균</th>'
                 f'<th>1일 대비</th><th>월평균 대비</th></tr>{trs}</table></div>')
     return f"""<section class="card wide" id="report"><p class="card-title">월간 리포트</p>
-      <p class="card-sub">나눠 사서 아낀 금액 · 매달 1일 텔레그램으로도 와요</p>
+      <p class="card-sub">나눠 사서 아낀 금액 · 매달 1일 알림으로도 와요</p>
       {sel}<div style="margin-top:12px">{body}</div></section>"""
 
 
@@ -465,7 +530,7 @@ def _world_card(plan: dict, upd: str) -> str:
                      f'{" · " + escape(e["note"]) if e["note"] else ""}</span></li>' for e in evs)
         ev += "".join(f'<li data-cur="{c}" class="small">2주 안에 {"달러" if c == "USD" else "엔화"} 관련 금리 결정이 없어요.</li>'
                       for c in ("USD", "JPY") if not any(c in e["currencies"] for e in evs))
-        ev = f'<ul class="events">{ev}</ul><div class="note">전날 18시에 텔레그램으로 알려요</div>'
+        ev = f'<ul class="events">{ev}</ul><div class="note">전날 18시에 알림으로 알려요</div>'
     elif w.get("calendar_count"):
         ev = '<div class="small">2주 안에 예정된 금리 결정이 없어요.</div>'
     else:
@@ -495,10 +560,74 @@ def _tools(x: dict | None) -> str:
     if not x:
         return ""
     return ('<h2 class="section-h" id="tools">생활 도구</h2><div class="tools">'
-            + _calc_card(x) + _alerts_card(x) + _move_card(x) + _leftover_card(x) + _report_card(x) + "</div>")
+            + _assist_card(x) + _calc_card(x) + _alerts_card(x) + _app_card(x) + _move_card(x)
+            + _leftover_card(x) + _report_card(x) + "</div>")
 
 
-TABS = [("plan", "계획"), ("world", "정세"), ("calc", "계산기"), ("alerts", "알림"), ("report", "리포트")]
+ASSIST_JS = r"""(function(){
+  var chat=document.getElementById("chat"),f=document.getElementById("say-f"),inp=document.getElementById("say"),cap=document.getElementById("cap");
+  var KEY="fx-chat",log=[];try{log=JSON.parse(sessionStorage.getItem(KEY)||"[]");}catch(e){}
+  function save(){try{sessionStorage.setItem(KEY,JSON.stringify(log.slice(-30)));}catch(e){}}
+  function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e;}
+  function bubble(m,store){
+    var b=el("div","bub "+(m.me?"me":"bot")+(m.wait?" wait":""),m.text);
+    if(m.button||m.link){var a=el("div","acts");
+      if(m.link){var l=el("a","",m.link.label);l.href=m.link.url;if(/^https?:/.test(m.link.url))l.target="_blank";if(m.link.url.indexOf("/plan/backup")===0)l.setAttribute("download","");a.appendChild(l);}
+      if(m.button&&!m.done){var k=el("button","",m.button.label);k.type="button";k.onclick=function(){act(m,k);};a.appendChild(k);}
+      b.appendChild(a);}
+    chat.appendChild(b);chat.scrollTop=chat.scrollHeight;
+    if(store){log.push(m);save();}
+    return b;
+  }
+  log.forEach(function(m){bubble(m,false);});
+  function post(url,body,type){return fetch(url,{method:"POST",credentials:"same-origin",headers:{"Content-Type":type||"application/json","Accept":"application/json"},body:body})
+    .then(function(r){if(r.status===401){location.reload();throw new Error("login");}return r.json();});}
+  function done(replies,w){w.remove();var changed=false;
+    (replies||[]).forEach(function(m){bubble(m,true);if(m.button&&/^(undo|unsell):/.test(m.button.data))changed=true;});
+    if(changed)setTimeout(function(){location.reload();},1500);}  // 기록이 바뀌면 화면 새로고침 (대화는 유지)
+  function fail(w,e){w.remove();if(e.message!=="login")bubble({text:"보내지 못했어요. 인터넷 연결을 확인해 주세요."},true);}
+  function say(t){t=(t||"").trim();if(!t)return;bubble({me:1,text:t},true);
+    var w=bubble({text:"…",wait:1});post("/plan/say",JSON.stringify({text:t})).then(function(j){done(j.replies||[{text:j.error}],w);}).catch(function(e){fail(w,e);});}
+  function act(m,k){k.disabled=true;post("/plan/act",JSON.stringify({data:m.button.data})).then(function(j){
+      m.done=1;save();k.remove();bubble({text:j.text||j.error},true);setTimeout(function(){location.reload();},1500);}).catch(function(e){k.disabled=false;});}
+  f.addEventListener("submit",function(e){e.preventDefault();var t=inp.value;inp.value="";say(t);});
+  document.querySelectorAll("[data-say]").forEach(function(b){b.onclick=function(){say(b.getAttribute("data-say"));};});
+  // 캡처: 큰 사진은 폰에서 줄여서 보냄 (글자는 읽을 수 있게 긴 변 2000px)
+  function shrink(file){return new Promise(function(ok){var img=new Image(),u=URL.createObjectURL(file);
+    img.onload=function(){var s=Math.min(1,2000/Math.max(img.width,img.height));if(s>=1&&file.size<3e6){URL.revokeObjectURL(u);return ok(file);}
+      var c=document.createElement("canvas");c.width=Math.round(img.width*s);c.height=Math.round(img.height*s);c.getContext("2d").drawImage(img,0,0,c.width,c.height);
+      URL.revokeObjectURL(u);c.toBlob(function(b){ok(b||file);},"image/jpeg",0.9);};
+    img.onerror=function(){URL.revokeObjectURL(u);ok(file);};img.src=u;});}
+  cap.addEventListener("change",function(){var file=cap.files[0];cap.value="";if(!file)return;
+    bubble({me:1,text:"📷 캡처 1장"},true);var w=bubble({text:"캡처를 읽는 중이에요… (보통 10~30초)",wait:1});
+    shrink(file).then(function(b){return post("/plan/capture",b,b.type||"image/jpeg");}).then(function(j){done(j.replies||[{text:j.error}],w);}).catch(function(e){fail(w,e);});});
+})();"""
+
+PUSH_JS = r"""(function(){
+  var st=document.getElementById("push-st"),on=document.getElementById("push-on"),off=document.getElementById("push-off"),tst=document.getElementById("push-test");
+  var ios=/iphone|ipad|ipod/i.test(navigator.userAgent),standalone=matchMedia("(display-mode: standalone)").matches||navigator.standalone;
+  function show(t,a,b){st.innerHTML=t;on.hidden=!a;off.hidden=!b;tst.hidden=!b;}
+  function j(url,body){return fetch(url,{method:body?"POST":"GET",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:body?JSON.stringify(body):undefined}).then(function(r){return r.json();});}
+  function key(s){s=s.replace(/-/g,"+").replace(/_/g,"/");s+="===".slice((s.length+3)%4);var r=atob(s),a=new Uint8Array(r.length);for(var i=0;i<r.length;i++)a[i]=r.charCodeAt(i);return a;}
+  if(!("serviceWorker" in navigator)||!("PushManager" in window)||!("Notification" in window)){
+    show(ios&&!standalone?"아이폰은 <b>홈 화면에 추가</b>한 앱에서 켤 수 있어요 (iOS 16.4 이상). Safari 공유 버튼 → 홈 화면에 추가":"이 브라우저는 앱 알림을 지원하지 않아요. 크롬이나 홈 화면 앱에서 열어 주세요.",0,0);return;}
+  if(Notification.permission==="denied"){show("알림이 차단돼 있어요. 폰 설정 → 알림에서 이 앱(또는 브라우저)을 허용해 주세요.",0,0);return;}
+  var slow=setTimeout(function(){show("앱 준비 중이에요. 잠시 뒤 새로고침해 주세요.",0,0);},5000);
+  navigator.serviceWorker.ready.then(function(reg){clearTimeout(slow);
+    function refresh(){reg.pushManager.getSubscription().then(function(s){s?show("<b>이 기기 알림 켜짐</b>",0,1):show("이 기기는 알림이 꺼져 있어요.",1,0);});}
+    refresh();
+    on.onclick=function(){on.disabled=true;Notification.requestPermission().then(function(p){
+      if(p!=="granted")throw new Error("허용하지 않았어요");return j("/plan/push/key");}).then(function(k){
+      if(!k.key)throw new Error("서버에 알림 기능이 아직 없어요 (update.sh 실행)");
+      return reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key(k.key)});}).then(function(s){
+      return j("/plan/push/sub",{sub:s.toJSON(),label:(navigator.userAgentData&&navigator.userAgentData.platform)||(ios?"iPhone":navigator.platform)||""});}).then(function(r){
+      if(r.error)throw new Error(r.error);refresh();return j("/plan/push/test",{});}).catch(function(e){show("켜지 못했어요: "+e.message,1,0);}).then(function(){on.disabled=false;});};
+    off.onclick=function(){reg.pushManager.getSubscription().then(function(s){if(!s)return;return j("/plan/push/unsub",{endpoint:s.endpoint}).then(function(){return s.unsubscribe();});}).then(refresh);};
+    tst.onclick=function(){tst.disabled=true;j("/plan/push/test",{}).then(function(r){st.innerHTML=r.ok?"<b>테스트 알림을 보냈어요</b>":"보내지 못했어요. 끄고 다시 켜 보세요.";}).then(function(){tst.disabled=false;});};
+  });
+})();"""
+
+TABS = [("plan", "계획"), ("world", "정세"), ("calc", "도우미"), ("alerts", "알림"), ("report", "리포트")]
 
 APP_JS = """<script>
 (function(){
@@ -530,7 +659,7 @@ APP_JS = """<script>
   // 폰: 아래 탭을 누르면 그 탭의 카드만 보임 (PC는 전체 표시)
   var tabs = document.querySelectorAll(".tabbar a");
   var MAP = {curpick:"plan", plan:"plan", leftover:"plan", autorec:"plan", record:"plan", history:"plan", logout:"plan", world:"world", move:"world",
-             calc:"calc", alerts:"alerts", report:"report"};
+             calc:"calc", assist:"calc", alerts:"alerts", appnoti:"alerts", act:"plan", report:"report"};
   var mq = matchMedia("(max-width: 640px)"), cur = "plan";
   Object.keys(MAP).forEach(function(id){ var el = document.getElementById(id); if (el) el.setAttribute("data-sec", MAP[id]); });
   var cp = document.getElementById("curpick"); if (cp) cp.setAttribute("data-sec", "plan world");  // 계획·정세 탭에 전환 버튼
@@ -611,7 +740,7 @@ def toss_page(cur: str, foreign: str, krw: str) -> str:
                  f'<div class="tp-amt">{k:,}원</div><div class="tp-sub">≈ {escape(amt)}</div>'
                  f'<button class="tp-copy" id="copy" data-v="{k}">금액 복사</button></div>')
     body += ('<ol class="tp-steps"><li>토스에서 외화통장을 열어요</li><li>환전을 누르고 금액을 붙여넣어요</li>'
-             '<li>환전 후 텔레그램 알림의 [환전했어요]를 눌러 기록해요</li></ol></div>'
+             '<li>환전 후 알림의 [환전했어요]를 누르거나 도우미에 캡처를 올려 기록해요</li></ol></div>'
              '<div class="tp-bottom"><a class="tp-go" id="open" href="supertoss://">토스 앱 열기</a>'
              '<div class="tp-alt">앱이 안 열리면 <a href="https://toss.im">toss.im</a></div></div>')
     js = """<script>(function(){
@@ -664,6 +793,7 @@ def render(plan: dict | None, cfg, error: str | None, msg: str, ext: dict | None
     top += '<nav class="jump">' + "".join(f'<a href="#{k}">{v}</a>' for k, v in JUMP) + "</nav>" + install
     if msg:
         top += f'<div class="msg">{escape(msg)}</div>'
+    top += _act_banner(ext)
     if not plan:
         why = escape(error) if error else "예산 설정(/var/lib/fx-live/config.yaml)이 없거나 아직 환율을 받는 중입니다. 1분 뒤 새로고침하세요."
         return (head + top + f'<section class="card" id="plan"><div class="empty">{why}</div></section>'

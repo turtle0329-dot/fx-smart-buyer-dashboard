@@ -4,7 +4,7 @@
 set -euo pipefail
 APP=/opt/fx-dashboard
 sudo git -C "$APP" pull -q
-sudo "$APP/.venv/bin/pip" install -q requests pyyaml feedparser anthropic
+sudo "$APP/.venv/bin/pip" install -q requests pyyaml feedparser anthropic cryptography
 # 예전 설치에 없는 설정 추가 (토스 열기 버튼용 공개 주소)
 if ! sudo grep -q '^FX_PUBLIC_URL=' /etc/fx-live.env; then
   IP=$(curl -fsS https://api.ipify.org || curl -fsS https://ifconfig.me)

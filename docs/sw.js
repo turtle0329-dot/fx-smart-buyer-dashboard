@@ -1,20 +1,39 @@
-// 앱 설치용 서비스 워커: 개인 데이터는 저장하지 않고, 인터넷이 끊겼을 때만 안내 페이지를 보여준다.
-const CACHE = "fx-shell-v2";
+const CACHE = "fx-shell-v3";
 const SHELL = ["/offline.html", "/icons/icon-192.png"];
+self.addEventListener("install", (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
+self.addEventListener("activate", (e) => { e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
+self.addEventListener("fetch", (e) => { if (e.request.mode !== "navigate") return; e.respondWith(fetch(e.request).catch(() => caches.match("/offline.html"))); });
 
-self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+// 앱 알림 (서버가 보내는 웹 푸시): {title, body, url, tag?, action?: {label, data}}
+const ICON = "/icons/icon-192.png?v=2";
+self.addEventListener("push", (e) => {
+  let m = {};
+  try { m = e.data ? e.data.json() : {}; } catch (_) { m = { title: "환전 알림", body: e.data ? e.data.text() : "" }; }
+  const opt = { body: m.body || "", icon: ICON, badge: ICON, data: { url: m.url || "/plan", action: m.action || null } };
+  if (m.tag) opt.tag = m.tag;
+  if (m.action) opt.actions = [{ action: "do", title: m.action.label }];  // 안드로이드: 알림에서 바로 기록
+  e.waitUntil(self.registration.showNotification(m.title || "환전 알림", opt));
 });
 
-self.addEventListener("activate", (e) => {
-  e.waitUntil(
-    caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
-      .then(() => self.clients.claim())
-  );
-});
+function openUrl(url) {
+  return clients.matchAll({ type: "window", includeUncontrolled: true }).then((ws) => {
+    for (const w of ws) if ("focus" in w && "navigate" in w) return w.navigate(url).then((c) => (c || w).focus());
+    return clients.openWindow(url);
+  });
+}
 
-self.addEventListener("fetch", (e) => {
-  if (e.request.mode !== "navigate") return; // 데이터·이미지는 그대로 네트워크
-  e.respondWith(fetch(e.request).catch(() => caches.match("/offline.html")));
+self.addEventListener("notificationclick", (e) => {
+  const n = e.notification, d = n.data || {};
+  n.close();
+  if (e.action === "do" && d.action) {
+    e.waitUntil(fetch("/plan/act", {
+      method: "POST", credentials: "same-origin",
+      headers: { "Content-Type": "application/json", "Accept": "application/json" },
+      body: JSON.stringify({ data: d.action.data }),
+    }).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then((j) => self.registration.showNotification("환전 기록", { body: j.text || "완료", icon: ICON, badge: ICON, data: { url: "/plan" } }))
+      .catch(() => openUrl(d.url)));  // 로그인이 풀렸으면 앱에서 확인
+    return;
+  }
+  e.waitUntil(openUrl(d.url || "/plan"));
 });

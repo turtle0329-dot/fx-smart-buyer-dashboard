@@ -1,7 +1,8 @@
 """상시 서버용 실시간 환율 서비스 (오라클/AWS 등 리눅스 VM).
 
 - 15초마다 하나은행 고시 매매기준율을 확인해 오늘 기록(fx.json)을 갱신
-- 오늘 최저가를 새로 찍으면 텔레그램 발송 (TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID 환경변수)
+- 오늘 최저가를 새로 찍으면 텔레그램 + 앱 알림(웹 푸시, fxbuyer/webpush.py) 발송
+- 앱 도우미: /plan/say(메시지), /plan/capture(캡처), /plan/act(알림 버튼), /plan/backup(백업 zip)
 - HTTP (기본 127.0.0.1:8787, 앞단 Caddy가 HTTPS 처리)
     GET /fx.json  : 웹페이지용 오늘 전체 기록 (GitHub Pages의 data/fx.json과 같은 형식)
     GET /rates    : 최신 고시만 (Cloudflare Worker와 같은 형식)
@@ -31,7 +32,7 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from fxbuyer import autorecord, config, extras, freeview, gemini, intraday, ledger, naver, planner, telegram, vision
+from fxbuyer import autorecord, config, extras, freeview, gemini, intraday, ledger, naver, planner, telegram, vision, webpush
 from server import plan_page
 
 POLL_SEC = int(os.environ.get("FX_POLL_SEC", "15"))
@@ -61,6 +62,54 @@ _fails: dict[str, list[float]] = {}   # IP별 비밀번호 실패 시각 (무차
 MAX_FAILS, LOCK_SEC = 8, 900
 _plan_lock = threading.Lock()   # 계획 계산·기록 저장은 한 번에 하나씩
 _plan_wake = threading.Event()
+
+
+# ── 알림 출력: 텔레그램 + 앱(웹 푸시) ──────────────────────
+# out(text, button=None, link=None): button = (이름, 동작 data), link = (이름, https 주소)
+def _tg(text: str, button: tuple[str, str] | None = None, link: tuple[str, str] | None = None) -> None:
+    """텔레그램으로만 (텔레그램에서 온 명령의 답)."""
+    if button:
+        telegram.send_button(text, button[0], button[1], link)
+    elif link:
+        telegram.send_link(text, link[0], link[1])
+    else:
+        telegram.send(text)
+
+
+def _push(text: str, button: tuple[str, str] | None = None, link: tuple[str, str] | None = None) -> None:
+    url = "/plan"
+    if button:  # 알림을 누르면(아이폰은 버튼이 없음) 앱에서 '기록할까요?' 확인
+        url = "/plan?act=" + urllib.parse.quote(button[1]) + (
+            "&toss=" + urllib.parse.quote(link[1]) if link else "") + "#plan"
+    webpush.send(webpush.message(text, action=button, url=url))
+
+
+def alerts_on() -> bool:
+    return telegram.enabled() or webpush.has_subs()
+
+
+def notify(text: str, button: tuple[str, str] | None = None, link: tuple[str, str] | None = None) -> None:
+    """서버가 먼저 보내는 알림: 텔레그램과 앱 알림 둘 다 (하나가 실패해도 다른 하나는 감)."""
+    try:
+        _tg(text, button, link)
+    except Exception as e:  # noqa: BLE001
+        print(f"[notify] 텔레그램 실패: {e}", flush=True)
+    if webpush.has_subs():
+        threading.Thread(target=_push, args=(text, button, link), daemon=True).start()
+
+
+class Collect:
+    """앱에서 보낸 요청의 답을 모아 화면에 돌려줌."""
+    def __init__(self):
+        self.items: list[dict] = []
+
+    def __call__(self, text, button=None, link=None):
+        it = {"text": text}
+        if button:
+            it["button"] = {"label": button[0], "data": button[1]}
+        if link:
+            it["link"] = {"label": link[0], "url": link[1]}
+        self.items.append(it)
 
 
 def _cfg():
@@ -149,14 +198,14 @@ def _move_alert(cur: str, price: float, prev: float) -> None:
         _mutate_state(force_news)
         plan = refresh_plan()
         outlook = (plan or {}).get("outlooks", {}).get(cur)
-        telegram.send(extras.move_text(cur, price, prev, outlook))
+        notify(extras.move_text(cur, price, prev, outlook))
     except Exception as e:  # noqa: BLE001
         print(f"[move] 실패: {e}", flush=True)
 
 
 def check_live(data: dict, quotes: dict) -> None:
     """매 수집마다: 목표 환율 도달 + 급변 감지."""
-    if not telegram.enabled() or not quotes:
+    if not alerts_on() or not quotes:
         return
     current = {c: q[0] for c, q in quotes.items()}
     cfg = _cfg()
@@ -185,7 +234,7 @@ def check_live(data: dict, quotes: dict) -> None:
         return fired
 
     for msg in _mutate_state(work):
-        telegram.send(msg)
+        notify(msg)
     for args in moves:
         threading.Thread(target=_move_alert, args=args, daemon=True).start()
 
@@ -232,17 +281,26 @@ def daily_extras(plan: dict, now: dt.datetime) -> None:
 
     _mutate_state(work)
     for m in msgs:
-        telegram.send(m)
+        notify(m)
 
 
-def send_backup(reason: str) -> None:
-    """개인 기록(환전 기록·상태·설정·금리 일정)을 zip으로 묶어 텔레그램으로 보낸다."""
+def backup_zip() -> tuple[str, bytes, list[str]]:
+    """개인 기록(환전 기록·상태·설정·금리 일정)을 zip으로."""
     cfg_path = Path(os.environ.get("FX_CONFIG", ledger.DATA / "config.yaml"))
     files = [ledger.PURCHASES, ledger.SALES, ledger.STATE, cfg_path, ledger.DATA / "cb_calendar.yaml"]
     with _plan_lock:  # 기록 중간에 묶이지 않게
-        name, data, names = extras.make_backup(files, dt.datetime.now(KST))
+        return extras.make_backup(files, dt.datetime.now(KST))
+
+
+def send_backup(reason: str, out=_tg) -> None:
+    """백업 zip을 텔레그램으로 보낸다. 앱에서 요청하면 내려받기 링크를 준다."""
+    if out is not _tg and out is not notify:
+        out("🗂 백업 파일을 내려받으세요. (환전 기록·설정이 담긴 zip, 다른 사람에게 보내지 마세요)",
+            link=("백업 받기", "/plan/backup"))
+        return
+    name, data, names = backup_zip()
     if not names:
-        telegram.send("백업할 기록 파일이 아직 없어요.")
+        out("백업할 기록 파일이 아직 없어요.")
         return
     telegram.send_document(name, data, f"🗂 {reason}\n담긴 파일: {', '.join(names)}\n\n{extras.RESTORE_HELP}")
 
@@ -338,27 +396,28 @@ def handle_hook(text: str) -> str:
     """토스 알림 글자(MacroDroid) → 자동 기록."""
     text = " ".join((text or "").split())[:500]
     if not text or "테스트" in text or text in ("[notification_title] [notification]", "[notification]"):
-        telegram.send("✅ 자동 기록 연결 확인: 폰(MacroDroid) → 서버 전송이 잘 돼요.")
+        notify("✅ 자동 기록 연결 확인: 폰(MacroDroid) → 서버 전송이 잘 돼요.")
         return "test"
-    return record_text(text, "알림")
+    return record_text(text, "알림", notify)
 
 
-def record_text(text: str, source: str) -> str:
-    """토스 문구(알림·캡처 글자·직접 입력) → 해석 → 기록 + 텔레그램 확인([되돌리기]). 상태 문자열을 돌려준다."""
+def record_text(text: str, source: str, out=_tg) -> str:
+    """토스 문구(알림·캡처 글자·직접 입력) → 해석 → 기록 + 확인 메시지([되돌리기]). 상태 문자열을 돌려준다.
+    out: 답을 보낼 곳 (텔레그램 / 앱 화면 / 둘 다)."""
     text = " ".join((text or "").split())[:800]
     r = autorecord.parse(text)
     if r["kind"] == "ignore":
         if source != "알림":
-            telegram.send(f"{SRC[source]}에서 환전 내용을 찾지 못했어요. 토스의 '○○ JPY 샀어요' 화면이 맞는지 확인해 주세요.")
+            out(f"{SRC[source]}에서 환전 내용을 찾지 못했어요. 토스의 '○○ JPY 샀어요' 화면이 맞는지 확인해 주세요.")
         return "ignored"
     if r["kind"] == "sell" or (r["kind"] == "partial" and r.get("sell")):
-        return record_sale(r, source)
+        return record_sale(r, source, out)
     if r["kind"] == "partial":
         rate = _current().get(r["currency"])
         if rate:
             r.update(kind="buy", krw=round(r["foreign"] * rate), rate=rate, estimated=True)
     if r["kind"] != "buy":
-        telegram.send(f"{SRC[source]}에서 금액을 못 읽었어요.\n「{text[:200]}」\n"
+        out(f"{SRC[source]}에서 금액을 못 읽었어요.\n「{text[:200]}」\n"
                       "직접 기록: '30000엔 샀어' 처럼 보내주세요 (이 문구를 Claude에게 보내주시면 읽게 고칠게요)")
         return "unknown"
     cfg = _cfg()
@@ -390,7 +449,7 @@ def record_text(text: str, source: str) -> str:
     dup, same_auto = _mutate_state(seen)
     if dup:
         if source != "알림":
-            telegram.send(f"같은 캡처(같은 시각{' ' + clk if clk else ''})로 이미 기록했어요.")
+            out(f"같은 캡처(같은 시각{' ' + clk if clk else ''})로 이미 기록했어요.")
         return "duplicate"
     # 같은 금액·거의 같은 환율(±0.05%)인 기록이 자동 기록 말고 또 있으면 버튼·직접 기록과 겹쳤을 수 있음 → 기록은 하고 알림
     # (환율이 다르면 다른 시각의 다른 환전이 분명하므로 알리지 않음. 환율을 모르는 경우는 금액만으로 판단)
@@ -405,21 +464,21 @@ def record_text(text: str, source: str) -> str:
         note += f"\n⚠️ 오늘 같은 금액({foreign:,g} {cur}) 기록이 이미 있어요. 중복이면 [되돌리기]를 누르세요."
     _plan_wake.set()
     try:  # 기록은 끝났으니 알림 실패는 기록 결과에 영향 없음
-        telegram.send_button(f"🤖 {SRC_BY[source]} 환전을 기록했어요\n{msg}{note}", "되돌리기",
-                             f"undo:{cur}:{foreign:g}:{r['rate']:.6f}:{today.isoformat()}")
+        out(f"🤖 {SRC_BY[source]} 환전을 기록했어요\n{msg}{note}",
+            ("되돌리기", f"undo:{cur}:{foreign:g}:{r['rate']:.6f}:{today.isoformat()}"))
     except Exception as e:  # noqa: BLE001
-        print(f"[record] 텔레그램 알림 실패: {e}", flush=True)
+        print(f"[record] 확인 메시지 실패: {e}", flush=True)
     return "recorded"
 
 
-def record_sale(r: dict, source: str) -> str:
+def record_sale(r: dict, source: str, out=_tg) -> str:
     """외화를 원화로 판 기록. 환전 계획(원금)은 그대로 두고, 가진 외화·수익 계산에만 반영."""
     cur, foreign = r["currency"], r["foreign"]
     rate, krw, est = r.get("rate"), r.get("krw"), False
     if not rate:
         rate = _current().get(cur)
         if not rate:
-            telegram.send("지금 환율을 아직 못 받았어요. '30000엔 팔았어 276000원'처럼 받은 원화도 같이 보내주세요.")
+            out("지금 환율을 아직 못 받았어요. '30000엔 팔았어 276000원'처럼 받은 원화도 같이 보내주세요.")
             return "no-rate"
         krw, est = round(foreign * rate), True
     rate = planner.normalize_rate(cur, rate)
@@ -443,30 +502,38 @@ def record_sale(r: dict, source: str) -> str:
     if foreign > have + 1e-6:
         note += f"\n⚠️ 기록상 가진 {extras.CUR_NAME[cur]}({extras._amt(cur, have)})보다 많이 팔았어요. 틀렸으면 [되돌리기]를 누르세요."
     try:
-        telegram.send_button(f"💸 {SRC_BY[source]} 판매를 기록했어요\n"
-                             f"{extras.sale_text(cur, foreign, krw, rate, gain, left)}{note}", "되돌리기",
-                             f"unsell:{cur}:{foreign:g}:{rate:.6f}:{today.isoformat()}")
+        out(f"💸 {SRC_BY[source]} 판매를 기록했어요\n{extras.sale_text(cur, foreign, krw, rate, gain, left)}{note}",
+            ("되돌리기", f"unsell:{cur}:{foreign:g}:{rate:.6f}:{today.isoformat()}"))
     except Exception as e:  # noqa: BLE001
-        print(f"[sale] 텔레그램 알림 실패: {e}", flush=True)
+        print(f"[sale] 확인 메시지 실패: {e}", flush=True)
     return "sold"
 
 
 def handle_photo(file_id: str, caption: str = "") -> str:
-    """텔레그램으로 받은 토스 완료 화면 캡처 → Gemini로 글자 읽기 → 기록."""
-    key = os.environ.get("GEMINI_API_KEY", "").strip()
-    if not key:
-        telegram.send("캡처를 읽으려면 Gemini 키(GEMINI_API_KEY)가 필요해요. 대신 '30000엔 샀어'처럼 보내주세요.")
-        return "no-key"
+    """텔레그램으로 받은 토스 완료 화면 캡처 → 기록."""
     try:
         data, mime = telegram.download_file(file_id)
+    except Exception as e:  # noqa: BLE001
+        _tg(f"캡처를 받지 못했어요 ({type(e).__name__}). 다시 보내주세요.")
+        return "error"
+    return read_capture(data, mime, caption, _tg)
+
+
+def read_capture(data: bytes, mime: str, caption: str = "", out=_tg) -> str:
+    """토스 완료 화면 캡처(텔레그램·앱 업로드) → Gemini로 글자 읽기 → 기록."""
+    key = os.environ.get("GEMINI_API_KEY", "").strip()
+    if not key:
+        out("캡처를 읽으려면 Gemini 키(GEMINI_API_KEY)가 필요해요. 대신 '30000엔 샀어'처럼 보내주세요.")
+        return "no-key"
+    try:
         cfg = _cfg()
         text = vision.read_text(data, mime, key, cfg.briefing_model if cfg else None)
     except Exception as e:  # noqa: BLE001
         print(f"[photo] 읽기 실패: {e}", flush=True)
         why = str(e)[:160] if isinstance(e, gemini.GeminiError) else type(e).__name__
-        telegram.send(f"캡처를 읽지 못했어요.\n원인: {why}\n잠시 후 다시 보내거나 '30000엔 샀어'처럼 보내주세요.")
+        out(f"캡처를 읽지 못했어요.\n원인: {why}\n잠시 후 다시 보내거나 '30000엔 샀어'처럼 보내주세요.")
         return "error"
-    return record_text(f"{caption} {text}", "캡처")
+    return record_text(f"{caption} {text}", "캡처", out)
 
 
 BOUGHT_WORDS = ("샀", "환전했", "환전 했", "구매했", "바꿨")
@@ -504,7 +571,7 @@ def _send_prompts(cur: str, price: float, reason: str) -> int:
         return 0
     n = 0
     for text, data in planner.buy_prompts(plan, cur, price, reason):
-        telegram.send_button(text, "✅ 환전했어요 (기록)", data, _toss_link(cur, data))
+        notify(text, ("✅ 환전했어요 (기록)", data), _toss_link(cur, data))
         n += 1
     return n
 
@@ -516,13 +583,13 @@ def plan_loop() -> None:
         _plan_wake.clear()
         try:
             plan = refresh_plan()
-            if not plan or not telegram.enabled():
+            if not plan or not alerts_on():
                 continue
             now = dt.datetime.now(KST)
             st = ledger.load_state()
             today = now.date().isoformat()
             if now.weekday() < 5 and (now.hour, now.minute) >= (9, 30) and st.get("last_morning") != today:
-                telegram.send(planner.report_text(plan))
+                notify(planner.report_text(plan))
                 st["last_morning"] = today
             week = f"{now.isocalendar()[0]}-W{now.isocalendar()[1]}"
             if now.weekday() == 4 and now.hour >= 14 and st.get("last_friday") != week:
@@ -558,9 +625,88 @@ def _handle_button(data: str) -> str:
     return msg
 
 
+def do_action(data: str) -> str:
+    """알림·답장의 버튼 동작 (텔레그램 버튼, 앱 알림 버튼, 앱 화면 버튼 공통)."""
+    if data.startswith(("undo:", "unsell:")):
+        return _undo(data)
+    if data.startswith("buy:"):
+        return _handle_button(data)
+    return "알 수 없는 동작이에요."
+
+
+def action_desc(data: str) -> str:
+    """앱에서 '기록할까요?' 확인 문구."""
+    try:
+        parts = data.split(":")
+        if parts[0] == "buy":
+            g = _cfg().goals[int(parts[1])]
+            return f"{g.name}: {float(parts[2]):,g} {g.currency} (환율 {float(parts[3]):,.2f}) 환전을 기록할까요?"
+        if parts[0] in ("undo", "unsell"):
+            what = "판매" if parts[0] == "unsell" else "환전"
+            return f"{parts[4]} {float(parts[2]):,g} {parts[1]} {what} 기록을 되돌릴까요?"
+    except Exception:  # noqa: BLE001
+        pass
+    return ""
+
+
 def _alert_cmd(st: dict, text: str) -> str:
     reply, st["alerts"] = extras.handle_alert_cmd(text, st.get("alerts", []), _current())
     return reply
+
+
+def handle_text(raw: str, out=_tg) -> None:
+    """명령·기록·계산 메시지 처리 (텔레그램 채팅과 앱 도우미 공통)."""
+    text = extras.normalize_command(raw or "")
+    cmd = text.split()[0].split("@")[0].lower() if text.split() else ""
+    if cmd in ("/start", "/help"):
+        out(planner.HELP)
+    elif cmd in ("/plan", "/status"):
+        plan = refresh_plan()
+        out(planner.report_text(plan) if plan else "예산 설정(config.yaml)이 없거나 아직 환율을 못 받았습니다.")
+    elif cmd == "/bought":
+        cfg = _cfg()
+        if not cfg:
+            out("예산 설정(config.yaml)이 없습니다.")
+            return
+        with _plan_lock:
+            reply = planner.parse_bought(cfg, text)
+        out(reply)
+        _plan_wake.set()
+    elif cmd in ("/alert", "/alerts"):
+        reply = _mutate_state(lambda st: _alert_cmd(st, text))
+        out(reply)
+    elif cmd == "/news":
+        plan = refresh_plan()
+        out(planner.news_text(plan) if plan else "예산 설정이 없거나 아직 환율을 못 받았습니다.")
+    elif cmd == "/toss":
+        base = os.environ.get("FX_PUBLIC_URL", "").rstrip("/")
+        if base.startswith("https://"):
+            out("토스에서 환전하세요. 끝나면 '30000엔 샀어'처럼 보내거나 캡처를 올리면 기록돼요.",
+                link=("토스 열기", base + "/go/toss"))
+        else:
+            out("서버 주소(FX_PUBLIC_URL)가 없어요. update.sh를 한 번 실행해 주세요.")
+    elif cmd == "/report":
+        out(_report_cmd(text))
+    elif cmd == "/leftover":
+        out(_leftover_cmd(text))
+    elif cmd == "/profit":
+        def prof(st, text=text):
+            return extras.handle_profit_cmd(text, st), st.get("profit_pct", extras.PROFIT_PCT)
+        reply, ppct = _mutate_state(prof)
+        ps, ss = ledger.load_purchases(), ledger.load_sales()
+        out(reply or extras.profit_text(extras.holdings(ps, ss), _current(), ppct, extras.realized(ps, ss)))
+    elif cmd == "/backup":
+        send_backup("요청하신 백업", out)
+    elif not text.startswith("/") and any(w in text for w in autorecord.SELL_WORDS):
+        record_text(text, "입력", out)  # '30000엔 팔았어', '100달러 팔았어 139000원'
+    elif not text.startswith("/") and any(w in text for w in BOUGHT_WORDS):
+        record_text(text, "입력", out)  # '30000엔 샀어', '100달러 샀어요 139500원'
+    elif not text.startswith("/"):
+        amt = extras.parse_amount(text)
+        out(extras.calc_text(*amt, _current(), _avg_rates()) if amt else
+            "금액을 '3500엔', '$25', '5만원' 처럼 보내면 환산해 드려요.\n"
+            "명령: 뉴스 · 계획 · 리포트 · 알림 · 수익 · 백업 · 도움말 (앞에 / 없이 보내도 돼요)\n"
+            "기록: '30000엔 샀어' · '30000엔 팔았어'")
 
 
 def telegram_loop() -> None:
@@ -579,68 +725,15 @@ def telegram_loop() -> None:
             continue
         for ev in events:
             try:
-                if ev["kind"] == "button" and ev["data"].startswith(("undo:", "unsell:")):
-                    telegram.answer_button(ev["id"], ev["message_id"], ev["text"], _undo(ev["data"]))
+                if ev["kind"] == "button":
+                    telegram.answer_button(ev["id"], ev["message_id"], ev["text"], do_action(ev["data"]))
                     continue
-                if ev["kind"] == "button" and ev["data"].startswith("buy:"):
-                    telegram.answer_button(ev["id"], ev["message_id"], ev["text"], _handle_button(ev["data"]))
-                    continue
-                text = extras.normalize_command(ev.get("text", ""))
-                cmd = text.split()[0].split("@")[0].lower() if text.split() else ""
-                if cmd in ("/start", "/help"):
-                    telegram.send(planner.HELP)
-                elif cmd in ("/plan", "/status"):
-                    plan = refresh_plan()
-                    telegram.send(planner.report_text(plan) if plan else "예산 설정(config.yaml)이 없거나 아직 환율을 못 받았습니다.")
-                elif cmd == "/bought":
-                    cfg = _cfg()
-                    if not cfg:
-                        telegram.send("예산 설정(config.yaml)이 없습니다.")
-                        continue
-                    with _plan_lock:
-                        reply = planner.parse_bought(cfg, text)
-                    telegram.send(reply)
-                    _plan_wake.set()
-                elif cmd in ("/alert", "/alerts"):
-                    reply = _mutate_state(lambda st: _alert_cmd(st, text))
-                    telegram.send(reply)
-                elif cmd == "/news":
-                    plan = refresh_plan()
-                    telegram.send(planner.news_text(plan) if plan else "예산 설정이 없거나 아직 환율을 못 받았습니다.")
-                elif cmd == "/toss":
-                    base = os.environ.get("FX_PUBLIC_URL", "").rstrip("/")
-                    if base.startswith("https://"):
-                        telegram.send_link("토스에서 환전하세요. 끝나면 '기록 USD 100 1385'처럼 보내거나 알림 버튼으로 기록돼요.",
-                                           "토스 열기", base + "/go/toss")
-                    else:
-                        telegram.send("서버 주소(FX_PUBLIC_URL)가 없어요. update.sh를 한 번 실행해 주세요.")
-                elif cmd == "/report":
-                    telegram.send(_report_cmd(text))
-                elif cmd == "/leftover":
-                    telegram.send(_leftover_cmd(text))
-                elif cmd == "/profit":
-                    def prof(st, text=text):
-                        return extras.handle_profit_cmd(text, st), st.get("profit_pct", extras.PROFIT_PCT)
-                    reply, ppct = _mutate_state(prof)
-                    ps, ss = ledger.load_purchases(), ledger.load_sales()
-                    telegram.send(reply or extras.profit_text(extras.holdings(ps, ss), _current(), ppct,
-                                                              extras.realized(ps, ss)))
-                elif cmd == "/backup":
-                    send_backup("요청하신 백업")
-                elif ev["kind"] == "photo":  # 읽는 데 시간이 걸리니 따로 처리 (다른 명령이 막히지 않게)
+                if ev["kind"] == "photo":  # 읽는 데 시간이 걸리니 따로 처리 (다른 명령이 막히지 않게)
                     telegram.send("📷 캡처를 읽는 중이에요… (보통 10~30초)")
                     threading.Thread(target=handle_photo, args=(ev["file_id"], ev.get("caption", "")),
                                      daemon=True).start()
-                elif not text.startswith("/") and any(w in text for w in autorecord.SELL_WORDS):
-                    record_text(text, "입력")  # '30000엔 팔았어', '100달러 팔았어 139000원'
-                elif not text.startswith("/") and any(w in text for w in BOUGHT_WORDS):
-                    record_text(text, "입력")  # '30000엔 샀어', '100달러 샀어요 139500원'
-                elif not text.startswith("/"):
-                    amt = extras.parse_amount(text)
-                    telegram.send(extras.calc_text(*amt, _current(), _avg_rates()) if amt else
-                                  "금액을 '3500엔', '$25', '5만원' 처럼 보내면 환산해 드려요.\n"
-                                  "명령: 뉴스 · 계획 · 리포트 · 알림 · 수익 · 백업 · 도움말 (앞에 / 없이 보내도 돼요)\n"
-                                  "기록: '30000엔 샀어' · '30000엔 팔았어'")
+                    continue
+                handle_text(ev.get("text", ""), _tg)
             except Exception as e:  # noqa: BLE001
                 print(f"[telegram] 처리 실패: {e}", flush=True)
 
@@ -682,9 +775,9 @@ def poll_loop() -> None:
                     cur = m.split()[1]
                     # 이번 주 살 금액이 남아 있으면 '지금 OO원 환전' + 기록 버튼, 아니면 최저가 알림만
                     if not (cur in quotes and _send_prompts(cur, quotes[cur][0], m.splitlines()[0].lstrip("🔔 "))):
-                        telegram.send(m)
+                        notify(m)
                 except Exception as e:  # noqa: BLE001
-                    print(f"[telegram] 실패: {e}", flush=True)
+                    print(f"[notify] 실패: {e}", flush=True)
             body = json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode()
             rates = json.dumps(_rates_payload(data, quotes), ensure_ascii=False).encode()
             with _lock:
@@ -698,6 +791,10 @@ def poll_loop() -> None:
                 _state.update(ok=False, last_error=str(e), last_poll=int(started))
             print(f"[poll] 실패: {e}", flush=True)
         time.sleep(max(1.0, POLL_SEC - (time.time() - started)))
+
+
+APP_POSTS = ("/plan/say", "/plan/capture", "/plan/act", "/plan/push/sub", "/plan/push/unsub", "/plan/push/test")
+MAX_UPLOAD = 8_000_000
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -835,13 +932,17 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/hook/toss":
             return self._hook()
         if path not in ("/plan/record", "/plan/alert", "/plan/leftover", "/plan/delete", "/plan/delete_sale",
-                        "/plan/login", "/plan/logout"):
+                        "/plan/login", "/plan/logout") + APP_POSTS:
             return self._send(404, b'{"error":"not found"}')
         # 다른 사이트에서 몰래 보내는 요청 차단 (Origin/Referer가 이 서버여야 함)
         src = self.headers.get("Origin") or self.headers.get("Referer") or ""
         if urllib.parse.urlparse(src).netloc != self.headers.get("Host"):
             return self._send(403, b'{"error":"origin"}')
         n = int(self.headers.get("Content-Length", "0") or 0)
+        if path in APP_POSTS:
+            if not self._authed():
+                return
+            return self._app_post(path, n)
         form = urllib.parse.parse_qs(self.rfile.read(min(n, 4096)).decode())
         if path == "/plan/login":
             return self._login(form)
@@ -863,6 +964,56 @@ class Handler(BaseHTTPRequestHandler):
             msg = "금액과 환율을 숫자로 입력하세요."
         refresh_plan()
         self._redirect(msg, "#record")
+
+    def _json(self, obj, code: int = 200):
+        self._send(code, json.dumps(obj, ensure_ascii=False).encode())
+
+    def _app_post(self, path: str, n: int) -> None:
+        """앱 도우미(텔레그램 대신): 메시지·캡처·버튼 동작·알림 구독."""
+        if path == "/plan/capture":
+            if n > MAX_UPLOAD:
+                return self._json({"error": "사진이 너무 커요 (8MB까지)"}, 413)
+            mime = self.headers.get("Content-Type", "image/jpeg").split(";")[0].strip()
+            if not mime.startswith("image/"):
+                return self._json({"error": "사진 파일만 올릴 수 있어요"}, 415)
+            data = self.rfile.read(n)
+            out = Collect()
+            read_capture(data, mime, "", out)
+            return self._json({"replies": out.items})
+        raw = self.rfile.read(min(n, 16384)).decode("utf-8", "replace")
+        try:
+            body = json.loads(raw) if raw.lstrip().startswith("{") else {
+                k: v[0] for k, v in urllib.parse.parse_qs(raw).items()}
+        except ValueError:
+            return self._json({"error": "잘못된 요청"}, 400)
+        if path == "/plan/say":
+            out = Collect()
+            text = str(body.get("text", "")).strip()[:500]
+            if text:
+                try:
+                    handle_text(text, out)
+                except Exception as e:  # noqa: BLE001
+                    print(f"[app] 처리 실패: {e}", flush=True)
+                    out(f"처리하지 못했어요: {type(e).__name__}")
+            return self._json({"replies": out.items or [{"text": "(답할 내용이 없어요. '도움말'을 보내보세요)"}]})
+        if path == "/plan/act":
+            msg = do_action(str(body.get("data", "")))
+            if "json" in self.headers.get("Accept", "") or "json" in self.headers.get("Content-Type", ""):
+                return self._json({"text": msg})
+            return self._redirect(msg, "#plan")
+        if path == "/plan/push/sub":
+            try:
+                n_dev = webpush.add_sub(body.get("sub") or {}, str(body.get("label", "")))
+            except ValueError as e:
+                return self._json({"error": str(e)}, 400)
+            return self._json({"ok": True, "devices": n_dev})
+        if path == "/plan/push/unsub":
+            webpush.remove_sub(str(body.get("endpoint", "")))
+            return self._json({"ok": True})
+        if path == "/plan/push/test":
+            ok = webpush.send(webpush.message("🔔 알림 테스트\n이 기기에서 환전 알림을 받을 수 있어요."))
+            return self._json({"ok": ok > 0, "sent": ok})
+        self._json({"error": "not found"}, 404)
 
     def _redirect(self, msg: str, anchor: str = ""):
         self._go("/plan?msg=" + urllib.parse.quote(msg) + anchor)
@@ -913,11 +1064,34 @@ class Handler(BaseHTTPRequestHandler):
             q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
             try:
                 ext = page_extras(q.get("month", [None])[0])
+                act = q.get("act", [""])[0][:120]
+                if act and action_desc(act):  # 앱 알림을 눌러서 열었을 때 '기록할까요?' 확인
+                    toss = q.get("toss", [""])[0]
+                    ext["act"] = {"data": act, "desc": action_desc(act),
+                                  "toss": toss if toss.startswith(os.environ.get("FX_PUBLIC_URL", "-") or "-") else ""}
+                ext["push"] = webpush.available()
+                ext["push_devices"] = len(webpush.load_subs())
             except Exception as e:  # noqa: BLE001 - 도구 영역이 실패해도 계획은 보여줌
                 print(f"[page] 도구 영역 실패: {e}", flush=True)
                 ext = None
             html = plan_page.render(plan, _cfg(), st["plan_error"], q.get("msg", [""])[0], ext)
             return self._send(200, html.encode(), "text/html; charset=utf-8")
+        if path in ("/plan/backup", "/plan/push/key"):
+            if not self._authed():
+                return
+            if path == "/plan/push/key":
+                return self._json({"key": webpush.public_key() if webpush.available() else ""})
+            name, data, names = backup_zip()
+            if not names:
+                return self._send(404, "백업할 기록 파일이 아직 없어요.".encode(), "text/plain; charset=utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/zip")
+            self.send_header("Content-Disposition", f'attachment; filename="{name}"')
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+            return
         if path in ("/fx.json", "/data/fx.json"):
             self._send(200, st["fx"])
         elif path == "/go/toss":  # 토스 앱 열기 + 권장 금액 복사 (개인 기록 없음, 로그인 불필요)
