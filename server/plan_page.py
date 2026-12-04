@@ -193,6 +193,46 @@ main { position:relative; }
 .heads a { color:var(--text); text-decoration:none; } .heads a:hover { color:var(--accent); }
 .sub-h { font-weight:800; font-size:14px; margin:16px 0 2px; }
 .note { font-size:12px; color:var(--muted); margin-top:8px; }
+/* 사람 손으로 다듬은 듯한 정리: 테두리 없는 카드, 왼쪽 정렬 머리, 할 일 먼저 */
+.card { border:0; border-radius:18px; }
+header { text-align:left; display:flex; align-items:center; justify-content:space-between; }
+header h1 { font-size:22px; letter-spacing:-.4px; }
+main .theme, body.tabbed .theme { position:static; width:40px; height:40px; padding:0; justify-content:center; border:0;
+         background:transparent; color:var(--muted); margin-right:-8px; }
+.theme svg { width:21px; height:21px; }
+.goal { padding:22px 20px 18px; }
+.g-head { display:flex; align-items:center; gap:6px; margin-bottom:18px; }
+.g-head b { font-size:17px; }
+.g-head .pill { margin-left:0; }
+.g-meta { margin-left:auto; color:var(--muted); font-size:13px; }
+.g-lbl { color:var(--muted); font-size:14px; }
+.g-amt { font-size:32px; font-weight:800; letter-spacing:-1px; font-variant-numeric:tabular-nums; line-height:1.25; margin:2px 0; }
+.g-amt.done { font-size:24px; color:var(--muted); }
+.g-sub { color:var(--muted); font-size:13px; }
+.toss-btn.block { display:flex; justify-content:center; width:100%; margin-top:16px; padding:14px; font-size:16px; border-radius:12px; }
+.g-why { font-size:13px; color:var(--muted); margin:12px 0 0; line-height:1.6; }
+.g-stat { margin-top:18px; padding-top:14px; border-top:1px solid var(--line); }
+.g-row { display:flex; justify-content:space-between; gap:12px; font-size:14px; padding:5px 0; }
+.g-row span { color:var(--muted); }
+.g-row b { font-weight:700; font-variant-numeric:tabular-nums; text-align:right; }
+.g-bar { margin-bottom:6px; }
+.g-bar .bar { height:6px; margin-top:2px; }
+.g-more { margin-top:6px; font-size:14px; }
+.g-more summary { color:var(--muted); font-size:13px; cursor:pointer; padding:6px 0; list-style:none; }
+.g-more summary::-webkit-details-marker { display:none; }
+.g-more summary::after { content:" ›"; }
+.g-more[open] summary::after { content:" ‹"; }
+.tx-day { font-size:13px; color:var(--muted); font-weight:700; margin:14px 0 2px; }
+.tx-day:first-child { margin-top:4px; }
+.tx { display:flex; align-items:center; gap:12px; padding:9px 0; }
+.tx-l, .tx-r { display:flex; flex-direction:column; }
+.tx-l { flex:1; min-width:0; }
+.tx-r { text-align:right; }
+.tx b { font-size:15px; font-variant-numeric:tabular-nums; }
+.tx form { display:block; flex:none; }
+.tx-del { background:transparent; color:var(--muted); padding:4px 2px; font-size:12px; font-weight:600; }
+button.link { background:transparent; color:var(--muted); font-size:13px; font-weight:600; padding:8px; }
+.logout { margin-top:4px; }
 """
 
 
@@ -223,56 +263,59 @@ ICON = {
 
 
 def _goal_card(g: dict) -> str:
+    """목표 하나: 위는 '이번 주 살 금액'(할 일), 아래는 지금까지 현황."""
     cur = g["currency"]
+    money = (lambda v: f"${v:,.2f}") if cur == "USD" else (lambda v: f"¥{v:,.0f}")
     budget, spent = g.get("budget_krw"), g.get("spent_krw") or 0
-    frac = spent / budget if budget else 0
-    fx = (lambda v: f"{v:,.2f} USD") if cur == "USD" else (lambda v: f"{v:,.0f} JPY")
-    # 위: 지금까지 환전한 금액
-    avg = fmt(cur, g["avg_rate"]) if g.get("avg_rate") else None
     bought = g["bought_foreign"] or 0
-    big = f"${bought:,.2f}" if cur == "USD" else f"¥{bought:,.0f}"
-    total = (f'<div class="small">지금까지 환전</div><div class="big">{big}</div>'
-             f'<div class="small">{spent:,.0f}원 사용' + (f' · 평균 {avg}' if avg else "") + "</div>")
-    if budget:
-        total += f'<div class="small">남은 원금 {max(0, budget - spent):,.0f}원</div>'
-    # 아래: 이번 주 남은 권장 금액 + 토스 버튼
+    # 머리: 이름 · 판단 · 기한
+    if g["type"] == "invest" and g.get("monthly_krw"):
+        meta = f'매달 {g["monthly_krw"]:,.0f}원'
+    elif g.get("deadline"):
+        dl = dt.date.fromisoformat(g["deadline"])
+        left = (dl - dt.datetime.now(KST).date()).days
+        meta = f'{dl.month}월 {dl.day}일 출발' + (f' · D-{left}' if left > 0 else "")
+    else:
+        meta = "출발일 미정"
+    head = (f'<div class="g-head"><b>{escape(g["goal"])}</b><span class="pill {escape(g["level"])}">{escape(g["label"])}</span>'
+            f'<span class="g-meta">{escape(meta)}</span></div>')
+    # 할 일: 이번 주 살 금액
     if g["buy_krw"] and g["buy_krw"] >= 1000:
         q = f'cur={cur}&f={g["buy_foreign"]:.2f}&krw={g["buy_krw"]:.0f}'
-        week = (f'<div class="week"><div><div class="small">이번 주 남은 권장 금액</div>'
-                f'<div class="week-amt">{g["buy_krw"]:,.0f}원 <span class="small">≈ {fx(g["buy_foreign"])}</span></div>'
-                f'<div class="small">최저가 신호가 오면 텔레그램으로 알려요</div></div>'
-                f'<a class="toss-btn" href="/go/toss?{q}">토스에서 환전</a></div>')
+        todo = (f'<div class="g-lbl">이번 주에 살 금액</div><div class="g-amt">{g["buy_krw"]:,.0f}원</div>'
+                f'<div class="g-sub">약 {money(g["buy_foreign"])} · 지금 {escape(fmt(cur, g["rate"]))}</div>'
+                f'<a class="toss-btn block" href="/go/toss?{q}">토스에서 환전하기</a>')
     elif g["buy_krw"] is not None:
-        week = '<div class="week"><div class="small">이번 주 몫은 다 샀어요</div></div>'
+        todo = (f'<div class="g-lbl">이번 주에 살 금액</div><div class="g-amt done">다 샀어요</div>'
+                f'<div class="g-sub">다음 주 월요일에 새로 계산해요 · 지금 {escape(fmt(cur, g["rate"]))}</div>')
     else:
-        week = '<div class="week"><div class="small">목표 금액이 없어요</div></div>'
-    kind = (f'월 예산 {g["monthly_krw"]:,.0f}원' if g["type"] == "invest" and g.get("monthly_krw")
-            else f'출발일 {g.get("deadline") or "미정"}')
-    rows = [
-        ("점수", f'{g["score"]:+.2f} (기본 ×{g["mult"]})'),
-        ("120일 위치", f'하위 {g["percentile"] * 100:.0f}%'),
-        ("지금 환율", fmt(cur, g["rate"])),
-    ]
-    kv = "".join(f"<span>{escape(k)}</span><b>{escape(v)}</b>" for k, v in rows)
+        todo = '<div class="g-sub">목표 금액이 설정되지 않았어요</div>'
+    why = f'<p class="g-why">{escape(g["note"])}</p>' if g.get("note") else ""
+    # 현황
     held, cost = g.get("held", (bought, bought * (g.get("avg_rate") or 0)))
-    if held > 0 and cost > 0:  # 지금 팔면 얼마인지 (가진 만큼, 평균가 대비)
+    rows = [("지금까지 산 " + ("달러" if cur == "USD" else "엔화"), money(bought), "")]
+    if g.get("avg_rate"):
+        rows.append(("평균 환율", fmt(cur, g["avg_rate"]), ""))
+    if held < bought - 1e-9:
+        rows.append(("판매 후 남은 외화", money(held), ""))
+    if held > 0 and cost > 0:
         gain = held * g["rate"] - cost
-        pct = (held * g["rate"] / cost - 1) * 100
-        kv += (f'<span>지금 팔면</span><b class="{"up" if gain >= 0 else "down"}">'
-               f'{gain:+,.0f}원 ({pct:+.1f}%)</b>')
+        rows.append(("지금 팔면", f"{gain:+,.0f}원 ({(held * g['rate'] / cost - 1) * 100:+.1f}%)", "up" if gain >= 0 else "down"))
     if g.get("realized") is not None:
         r = g["realized"]
-        kv += f'<span>판 것 손익</span><b class="{"up" if r >= 0 else "down"}">{r:+,.0f}원</b>'
-    if held < bought - 1e-9:
-        total += f'<div class="small">판매 후 남은 {f"${held:,.2f}" if cur == "USD" else f"¥{held:,.0f}"}</div>'
-    return f"""<section class="card" data-cur="{escape(cur)}">
-      <p class="card-title">{escape(g["goal"])} <span class="pill {escape(g["level"])}">{escape(g["label"])}</span></p>
-      <p class="card-sub">{escape(kind)}{f" · 원금 {budget:,.0f}원" if budget else ""}</p>
-      <div class="goal-top">{_ring(frac, f"{frac * 100:.0f}%", "원금 사용")}<div>{total}</div></div>
-      {week}
-      <div class="small" style="margin-top:10px">{escape(g["note"])}</div>
-      <div class="kv">{kv}</div>
-    </section>"""
+        rows.append(("판 것 손익", f"{r:+,.0f}원", "up" if r >= 0 else "down"))
+    stat = "".join(f'<div class="g-row"><span>{escape(k)}</span><b class="{c}">{escape(v)}</b></div>' for k, v, c in rows)
+    bar = ""
+    if budget:
+        frac = max(0.0, min(1.0, spent / budget))
+        bar = (f'<div class="g-bar"><div class="g-row"><span>원금 {budget:,.0f}원 중</span>'
+               f'<b>{spent:,.0f}원 ({frac * 100:.0f}%)</b></div>'
+               f'<div class="bar"><i style="width:{frac * 100:.1f}%"></i></div></div>')
+    detail = (f'<details class="g-more"><summary>판단 근거</summary>'
+              f'<div class="g-row"><span>최근 120일 중 위치</span><b>낮은 쪽 {g["percentile"] * 100:.0f}%</b></div>'
+              f'<div class="g-row"><span>판단 점수</span><b>{g["score"]:+.2f} → 기본의 {g["mult"]}배</b></div></details>')
+    return f"""<section class="card goal" data-cur="{escape(cur)}">{head}{todo}{why}
+      <div class="g-stat">{bar}{stat}{detail}</div></section>"""
 
 
 JUMP = [("plan", "계획"), ("world", "정세"), ("calc", "계산기"), ("alerts", "목표 알림"), ("move", "오늘 변동"),
@@ -606,20 +649,19 @@ def _app_chrome() -> str:
                '<button class="x" id="install-x" aria-label="닫기">✕</button></div>')
     tabbar = ('<nav class="tabbar">' + "".join(f'<a href="#{k}" data-tab="{k}">{ICON[k]}{t}</a>' for k, t in TABS) + "</nav>")
     logout = ('<form class="logout" id="logout" method="post" action="/plan/logout">'
-              '<button class="ghost">로그아웃</button></form>')
+              '<button class="link">로그아웃</button></form>')
     return install, tabbar + logout + APP_JS
 
 
 def render(plan: dict | None, cfg, error: str | None, msg: str, ext: dict | None = None) -> str:
     head = _head("내 환전 계획")
     install, tail = _app_chrome()
-    top = ('<button class="theme" id="themeBtn" type="button"></button>'
+    top = ('<header><h1>환전 계획</h1><button class="theme" id="themeBtn" type="button"></button></header>'
            '<script>(function(){var b=document.getElementById("themeBtn"),r=document.documentElement;'
            f'var S={json.dumps(ICON["sun"])},M={json.dumps(ICON["moon"])};'
-           'function p(){b.innerHTML=r.dataset.theme==="dark"?S+"라이트":M+"다크";}p();'
+           'function p(){var d=r.dataset.theme==="dark";b.innerHTML=d?S:M;b.setAttribute("aria-label",d?"라이트 모드":"다크 모드");}p();'
            'b.onclick=function(){r.dataset.theme=r.dataset.theme==="dark"?"light":"dark";'
            'try{localStorage.setItem("fx-theme2",r.dataset.theme);}catch(e){}p();};})();</script>'
-           '<header><h1>내 환전 계획</h1><div class="sub">환율 위치 · 정세 · 원금 기준</div></header>'
            '<nav class="modes"><div class="pills"><a href="/">실시간 환율</a>'
            '<a class="on" href="/plan" aria-current="page">환전 계획</a></div></nav>')
     top += '<nav class="jump">' + "".join(f'<a href="#{k}">{v}</a>' for k, v in JUMP) + "</nav>" + install
@@ -652,34 +694,34 @@ def render(plan: dict | None, cfg, error: str | None, msg: str, ext: dict | None
     rate_hint = ""
     if first:
         rate_hint = f'{first["rate"] * (100 if first["currency"] == "JPY" else 1):.2f}'
-    def rec(p: dict) -> str:
-        c = p["currency"]
-        amt = f'${p["foreign"]:,.2f}' if c == "USD" else f'¥{p["foreign"]:,.0f}'
-        return (f'<div class="rec" data-cur="{c}"><div><b>{amt}</b> <span class="rec-krw">{p["krw"]:,.0f}원</span>'
-                f'<div class="small" style="white-space:nowrap">{escape(p["date"][5:].replace("-", "/"))} · {escape(fmt(c, p["rate"]))}</div></div>'
-                f'<form method="post" action="/plan/delete" onsubmit="return confirm(\'이 기록을 지울까요?\')">'
-                f'<input type="hidden" name="date" value="{escape(p["date"])}"><input type="hidden" name="cur" value="{c}">'
-                f'<input type="hidden" name="foreign" value="{p["foreign"]}"><input type="hidden" name="rate" value="{p["rate"]}">'
-                f'<button class="ghost">삭제</button></form></div>')
-
-    def sale(x: dict) -> str:
+    def line(kind: str, x: dict) -> str:
         c = x["currency"]
+        name = ("달러" if c == "USD" else "엔화") + (" 판매" if kind == "sale" else " 구매")
         amt = f'${x["foreign"]:,.2f}' if c == "USD" else f'¥{x["foreign"]:,.0f}'
-        return (f'<div class="rec" data-cur="{c}"><div><span class="pill">판매</span> <b>{amt}</b> '
-                f'<span class="rec-krw">+{x["krw"]:,.0f}원</span>'
-                f'<div class="small" style="white-space:nowrap">{escape(x["date"][5:].replace("-", "/"))} · {escape(fmt(c, x["rate"]))}</div></div>'
-                f'<form method="post" action="/plan/delete_sale" onsubmit="return confirm(\'이 판매 기록을 지울까요?\')">'
+        won = f'+{x["krw"]:,.0f}원' if kind == "sale" else f'{x["krw"]:,.0f}원'
+        act = "/plan/delete_sale" if kind == "sale" else "/plan/delete"
+        return (f'<div class="tx" data-cur="{c}"><div class="tx-l"><b>{name}</b>'
+                f'<span class="small">{escape(fmt(c, x["rate"]))}</span></div>'
+                f'<div class="tx-r"><b>{amt}</b><span class="small{" up" if kind == "sale" else ""}">{won}</span></div>'
+                f'<form method="post" action="{act}" onsubmit="return confirm(\'이 기록을 지울까요?\')">'
                 f'<input type="hidden" name="date" value="{escape(x["date"])}"><input type="hidden" name="cur" value="{c}">'
                 f'<input type="hidden" name="foreign" value="{x["foreign"]}"><input type="hidden" name="rate" value="{x["rate"]}">'
-                f'<button class="ghost">삭제</button></form></div>')
+                f'<button class="tx-del" aria-label="삭제">삭제</button></form></div>')
 
     purchases = list(reversed(plan["purchases"]))
-    rows = [(p["date"], 0, rec(p)) for p in purchases] + [(x["date"], 1, sale(x)) for x in plan.get("sales", [])]
-    recs = "".join(h for _, _, h in sorted(rows, key=lambda r: (r[0], r[1]), reverse=True))  # 최신순, 같은 날은 판매가 위
-    recs += "".join(f'<div class="empty" data-cur="{c}">{"달러" if c == "USD" else "엔화"} 환전 기록이 아직 없어요.</div>'
-                    for c in ("USD", "JPY") if purchases and not any(p["currency"] == c for p in purchases))
+    rows = [(p["date"], 0, line("buy", p), p["currency"]) for p in purchases] + \
+           [(x["date"], 1, line("sale", x), x["currency"]) for x in plan.get("sales", [])]
+    rows.sort(key=lambda r: (r[0], r[1]), reverse=True)  # 최신순, 같은 날은 판매가 위
+    recs, day = "", None
+    for d, _, h, c in rows:
+        if d != day:
+            day = d
+            curs = " ".join(sorted({r[3] for r in rows if r[0] == d}))
+            recs += f'<div class="tx-day" data-cur="{curs}">{int(d[5:7])}월 {int(d[8:10])}일</div>'
+        recs += h
+    recs += "".join(f'<div class="empty" data-cur="{c}">{"달러" if c == "USD" else "엔화"} 기록이 아직 없어요</div>'
+                    for c in ("USD", "JPY") if rows and not any(r[3] == c for r in rows))
     table = ('<section class="card" id="history" style="margin-top:16px"><p class="card-title">환전 기록</p>'
-             '<p class="card-sub">최근 50건</p>'
              + (f'<div class="recs">{recs}</div>' if rows else '<div class="empty">아직 기록이 없어요</div>')
              + "</section>")
     # 계획 탭 순서: 목표 카드 → 환전 기록 → (생활 도구 안의) 여행 후 남은 엔화
