@@ -564,7 +564,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self._authed():
             return
         if path != "/plan/record":
-            return self._redirect(self._tool_post(path, form), "#tools")
+            return self._redirect(self._tool_post(path, form), "#leftover" if path == "/plan/leftover" else "#alerts")
         cfg = _cfg()
         try:
             msg = "예산 설정이 없습니다." if not cfg else None
@@ -575,7 +575,7 @@ class Handler(BaseHTTPRequestHandler):
         except (KeyError, ValueError):
             msg = "금액과 환율을 숫자로 입력하세요."
         refresh_plan()
-        self._redirect(msg)
+        self._redirect(msg, "#record")
 
     def _redirect(self, msg: str, anchor: str = ""):
         self._go("/plan?msg=" + urllib.parse.quote(msg) + anchor)

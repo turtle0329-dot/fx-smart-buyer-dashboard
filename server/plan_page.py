@@ -112,6 +112,17 @@ main { position:relative; }
   .tabbar a.on span { filter:none; opacity:1; }
   :root[data-theme="dark"] .tabbar { box-shadow:0 -4px 18px rgba(0,0,0,.35); }
 }
+@media (max-width:640px) {
+  body.tabbed [data-sec]:not(.tab-on), body.tabbed #tools { display:none !important; }
+  body.tabbed .tools { margin-top:16px; }
+  body.tabbed header { margin-bottom:10px; padding-top:4px; }
+  body.tabbed header h1 { font-size:19px; }
+  body.tabbed header .sub { display:none; }
+  body.tabbed .modes { margin:0 0 12px; }
+  body.tabbed .pills a { padding:6px 16px; font-size:13px; }
+  body.tabbed .theme { top:8px; padding:4px 10px; font-size:12px; }
+  body.tabbed main { min-height:calc(100vh - 80px); }
+}
 @media (display-mode: standalone) { main { padding-top:calc(22px + env(safe-area-inset-top)); } .band { display:none; } }
 .login { max-width:360px; margin:12vh auto 0; text-align:center; }
 .login img { width:84px; height:84px; border-radius:20px; box-shadow:0 8px 24px rgba(47,151,214,.35); }
@@ -382,17 +393,32 @@ APP_JS = """<script>
     });
     document.getElementById("install-x").onclick = function(){ box.style.display = "none"; try { localStorage.setItem("fx-install-off", "1"); } catch(e) {} };
   }
-  // 아래 탭: 지금 보고 있는 영역 표시
+  // 폰: 아래 탭을 누르면 그 탭의 카드만 보임 (PC는 전체 표시)
   var tabs = document.querySelectorAll(".tabbar a");
+  var MAP = {plan:"plan", leftover:"plan", record:"plan", history:"plan", logout:"plan", world:"world", move:"world",
+             calc:"calc", alerts:"alerts", report:"report"};
+  var mq = matchMedia("(max-width: 640px)"), cur = "plan";
+  Object.keys(MAP).forEach(function(id){ var el = document.getElementById(id); if (el) el.setAttribute("data-sec", MAP[id]); });
+  function show(tab, top){
+    cur = MAP[tab] || "plan";
+    tabs.forEach(function(a){ a.classList.toggle("on", a.dataset.tab === cur); });
+    if (!mq.matches) { document.body.classList.remove("tabbed"); return; }
+    document.body.classList.add("tabbed");
+    document.querySelectorAll("[data-sec]").forEach(function(el){ el.classList.toggle("tab-on", el.getAttribute("data-sec") === cur); });
+    try { localStorage.setItem("fx-tab", cur); } catch(e) {}
+    if (top) scrollTo(0, 0);
+  }
   if (tabs.length) {
-    var ids = Array.prototype.map.call(tabs, function(a){ return a.getAttribute("href").slice(1); });
-    function mark(){
-      var cur = ids[0];
-      ids.forEach(function(id){ var el = document.getElementById(id); if (el && el.getBoundingClientRect().top < 140) cur = id; });
-      if (innerHeight + scrollY >= document.body.scrollHeight - 4 && scrollY > 0) cur = ids[ids.length - 1];
-      tabs.forEach(function(a){ a.classList.toggle("on", a.getAttribute("href") === "#" + cur); });
-    }
-    addEventListener("scroll", mark, {passive:true}); mark();
+    tabs.forEach(function(a){ a.addEventListener("click", function(e){
+      if (!mq.matches) return;            // PC: 원래처럼 해당 위치로 이동
+      e.preventDefault(); show(a.dataset.tab, true);
+      history.replaceState(null, "", "#" + a.dataset.tab);
+    }); });
+    var h = location.hash.slice(1), saved = "plan";
+    try { saved = localStorage.getItem("fx-tab") || "plan"; } catch(e) {}
+    show(MAP[h] ? h : saved, false);
+    if (MAP[h] && mq.matches) { var el = document.getElementById(h); if (el) setTimeout(function(){ el.scrollIntoView(); }, 0); }
+    (mq.addEventListener ? mq.addEventListener("change", function(){ show(cur, false); }) : mq.addListener(function(){ show(cur, false); }));
   }
 })();
 </script>"""
@@ -430,8 +456,8 @@ def _app_chrome() -> str:
                '<span id="install-txt"></span>'
                '<button id="install-go" style="display:none;padding:7px 12px">설치</button>'
                '<button class="x" id="install-x" aria-label="닫기">✕</button></div>')
-    tabbar = ('<nav class="tabbar">' + "".join(f'<a href="#{k}"><span>{i}</span>{t}</a>' for k, i, t in TABS) + "</nav>")
-    logout = ('<form class="logout" method="post" action="/plan/logout">'
+    tabbar = ('<nav class="tabbar">' + "".join(f'<a href="#{k}" data-tab="{k}"><span>{i}</span>{t}</a>' for k, i, t in TABS) + "</nav>")
+    logout = ('<form class="logout" id="logout" method="post" action="/plan/logout">'
               '<button class="ghost">로그아웃</button></form>')
     return install, tabbar + logout + APP_JS
 
@@ -478,7 +504,7 @@ def render(plan: dict | None, cfg, error: str | None, msg: str, ext: dict | None
         f'<tr><td>{p["date"]}</td><td>{escape(p["goal"])}</td><td>{p["foreign"]:,.2f} {p["currency"]}</td>'
         f'<td>{fmt(p["currency"], p["rate"])}</td><td>{p["krw"]:,.0f}원</td></tr>'
         for p in reversed(plan["purchases"]))
-    table = ('<section class="card"><p class="card-title">환전 기록</p><p class="card-sub">최근 50건</p>'
+    table = ('<section class="card" id="history"><p class="card-title">환전 기록</p><p class="card-sub">최근 50건</p>'
              + (f'<div class="scroll"><table><tr><th>날짜</th><th>목표</th><th>외화</th><th>환율</th><th>원화</th></tr>{rows}</table></div>'
                 if rows else '<div class="empty">아직 기록이 없습니다.</div>') + "</section>")
     return head + top + goals + news_card + _tools(ext) + form + table + tail + "</main></body></html>"
