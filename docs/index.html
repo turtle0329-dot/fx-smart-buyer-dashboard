@@ -34,7 +34,19 @@
   body { margin: 0; background: var(--bg); color: var(--text);
          font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; }
   .band { height: 10px; background: linear-gradient(90deg, var(--accent), var(--accent-2)); }
-  main { max-width: 1040px; margin: 0 auto; padding: 22px 16px 48px; }
+  main { max-width: 1040px; margin: 0 auto; padding: 22px 16px 48px; position: relative; }
+  .topbtns { position: absolute; top: 14px; right: 16px; display: flex; gap: 6px; z-index: 2; }
+  .topbtn { font: inherit; font-size: 13px; font-weight: 700; color: var(--text); background: var(--card);
+            border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; cursor: pointer; line-height: 1.2; }
+  .topbtn.icon { padding: 6px 10px; font-size: 15px; }
+  .topbtn:disabled { opacity: .45; cursor: default; }
+  .toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); background: var(--text); color: var(--bg);
+           font-size: 14px; font-weight: 600; padding: 10px 16px; border-radius: 12px; opacity: 0; transition: opacity .2s;
+           pointer-events: none; z-index: 20; }
+  .toast.on { opacity: .92; }
+  @media (max-width: 640px) { main > header { padding-top: 38px !important; } .topbtns { top: 10px; } }
+  .big-pills button { white-space: nowrap; }
+  @media (max-width: 400px) { .big-pills button { padding: 8px 14px !important; font-size: 14px !important; } }
 
   header { text-align: center; padding: 8px 0 4px; }
   h1 { margin: 0; font-size: 26px; font-weight: 800; letter-spacing: 1px; }
@@ -157,6 +169,11 @@
 <body>
 <div class="band"></div>
 <main>
+  <div class="topbtns">
+    <button class="topbtn icon" id="notifyBtn" type="button" aria-pressed="false" title="최저가 알림">🔕</button>
+    <button class="topbtn" id="themeBtn" type="button" aria-pressed="false">🌙 다크</button>
+  </div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <header>
     <h1>오늘의 환율</h1>
     <div class="sub">하나은행 고시 매매기준율 · 토스뱅크 외화통장 적용 기준</div>
@@ -170,8 +187,6 @@
 
   <div class="controls">
     <div class="pills" role="tablist" id="tabs"></div>
-    <button class="switch" id="notifyBtn" type="button" role="switch" aria-checked="false"><span class="track"></span><span class="lbl">최저가 알림</span></button>
-    <button class="switch" id="themeBtn" type="button" role="switch" aria-checked="false"><span class="track"></span><span class="lbl">다크 모드</span></button>
   </div>
 
   <section class="card hero">
@@ -613,21 +628,34 @@ async function initLive() {
 
 // 브라우저 알림 (페이지가 열려 있을 때)
 const notifyOn = () => store.get("fx-notify") === "1" && "Notification" in window && Notification.permission === "granted";
+let toastT;
+function toast(msg) {
+  const t = document.getElementById("toast");
+  t.textContent = msg; t.classList.add("on");
+  clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("on"), 1800);
+}
 function paintNotifyBtn() {
   const b = document.getElementById("notifyBtn");
-  if (!("Notification" in window)) { b.querySelector(".lbl").textContent = "알림 미지원"; b.disabled = true; return; }
-  b.setAttribute("aria-checked", notifyOn());
+  if (!("Notification" in window)) { b.textContent = "🔕"; b.title = "이 브라우저는 알림을 지원하지 않아요"; b.disabled = true; return; }
+  const on = notifyOn();
+  b.textContent = on ? "🔔" : "🔕";
+  b.title = on ? "최저가 알림 켜짐 (누르면 끄기)" : "최저가 알림 꺼짐 (누르면 켜기)";
+  b.setAttribute("aria-label", b.title);
+  b.setAttribute("aria-pressed", on);
 }
 document.getElementById("notifyBtn").onclick = async () => {
-  if (notifyOn()) { store.set("fx-notify", "0"); return paintNotifyBtn(); }
+  if (notifyOn()) { store.set("fx-notify", "0"); paintNotifyBtn(); return toast("🔕 최저가 알림을 껐어요"); }
   const p = await Notification.requestPermission();
   store.set("fx-notify", p === "granted" ? "1" : "0");
   paintNotifyBtn();
+  toast(notifyOn() ? "🔔 최저가 알림을 켰어요 (이 화면이 열려 있을 때)" : "알림 권한이 꺼져 있어요. 브라우저 설정에서 허용해 주세요");
 };
 paintNotifyBtn();
 
 function paintThemeBtn() {
-  document.getElementById("themeBtn").setAttribute("aria-checked", document.documentElement.dataset.theme === "dark");
+  const dark = document.documentElement.dataset.theme === "dark", b = document.getElementById("themeBtn");
+  b.textContent = dark ? "☀️ 라이트" : "🌙 다크";
+  b.setAttribute("aria-pressed", dark);
 }
 document.getElementById("themeBtn").onclick = () => {
   const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
