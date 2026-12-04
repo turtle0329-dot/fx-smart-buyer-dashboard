@@ -45,3 +45,28 @@ def test_change_alert():
 def test_alias():
     assert extras.normalize_command("금리") == "/rate"
     assert extras.normalize_command("금리일정") == "/schedule"
+
+
+def test_follow_due():
+    kst = P.KST
+    t = dt.datetime(2026, 12, 10, 4, 5, tzinfo=kst).timestamp()       # FOMC 새벽 발표 → 그날 10시
+    assert dt.datetime.fromtimestamp(P.follow_due(t), kst) == dt.datetime(2026, 12, 10, 10, 0, tzinfo=kst)
+    t = dt.datetime(2026, 12, 18, 12, 10, tzinfo=kst).timestamp()     # 일본은행 낮 발표 → 1시간 뒤
+    assert dt.datetime.fromtimestamp(P.follow_due(t), kst) == dt.datetime(2026, 12, 18, 13, 10, tzinfo=kst)
+
+
+def test_reaction_text():
+    t = P.reaction_text("USA", "동결", {"USD": 1400.0, "JPY": 9.0}, {"USD": 1393.0, "JPY": 9.01}, 155.0, 154.0)
+    assert t.startswith("⏱ 미국 금리 동결 뒤 환율 반응")
+    assert "1달러 1,400.0 → 1,393.0원 (-0.50%) 싸짐 · 환전 유리" in t and "100엔" not in t
+    assert "엔/달러 155.00 → 154.00" in t
+    k = P.reaction_text("KOR", "0.25%p 인상", {"USD": 1400.0, "JPY": 9.0}, {"USD": 1401.0, "JPY": 9.05})
+    assert "1달러" in k and "100엔 900.00 → 905.00원 (+0.56%) 비싸짐" in k and "엔/달러" not in k
+    assert P.reaction_text("JPN", "동결", {}, {"JPY": 9.0}) is None
+
+
+def test_change_alert_decided():
+    seen = {"JPN": {"rate": 1.25, "at": "2026-10-30T23:59:59+09:00"}}
+    got = []
+    P.change_alert(seen, {"JPN": P.parse("JPN", _res("1.50", "0.25", "RISING", "2026-12-18T12:00:00+09:00", ""))}, got)
+    assert got == [("JPN", "0.25%p 인상")]

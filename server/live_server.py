@@ -804,6 +804,7 @@ def macro_loop() -> None:
         except Exception as e:  # noqa: BLE001
             print(f"[macro] 실패: {e}", flush=True)
         check_policy()
+        check_policy_follow()
         time.sleep(MACRO_SEC)
 
 
@@ -829,12 +830,45 @@ def check_policy() -> None:
         snap = policy_rates()
         if not snap:
             return
-        msgs = _mutate_state(lambda st: policyrate.change_alert(st.setdefault("policy_seen", {}), snap))
+        decided: list = []
+        msgs = _mutate_state(lambda st: policyrate.change_alert(st.setdefault("policy_seen", {}), snap, decided))
         if alerts_on():
             for m in msgs:
                 notify(m)
+            if decided:  # 1시간 뒤 환율 반응 알림 예약 (발표 때 환율 기억)
+                base, uj, now = _current(), _usdjpy(), time.time()
+                _mutate_state(lambda st: st.setdefault("policy_follow", []).extend(
+                    {"code": c, "word": w, "due": policyrate.follow_due(now), "base": base, "uj": uj}
+                    for c, w in decided))
     except Exception as e:  # noqa: BLE001
         print(f"[policy] 실패: {e}", flush=True)
+
+
+def _usdjpy() -> float | None:
+    with _lock:
+        it = ((_state.get("macro") or {}).get("items") or {}).get("USDJPY")
+    return it["last"] if it else None
+
+
+def check_policy_follow() -> None:
+    """예약된 '발표 후 환율 반응' 알림 중 시간이 된 것을 보냄."""
+    try:
+        now = time.time()
+
+        def pop_due(st):
+            todo = st.get("policy_follow") or []
+            st["policy_follow"] = [f for f in todo if f.get("due", 0) > now]
+            return [f for f in todo if f.get("due", 0) <= now < f.get("due", 0) + 6 * 3600]  # 6시간 넘게 늦으면 버림
+        due = _mutate_state(pop_due)
+        if not due:
+            return
+        cur, uj = _current(), _usdjpy()
+        for f in due:
+            msg = policyrate.reaction_text(f["code"], f["word"], f.get("base") or {}, cur, f.get("uj"), uj)
+            if msg and alerts_on():
+                notify(msg)
+    except Exception as e:  # noqa: BLE001
+        print(f"[policy] 반응 알림 실패: {e}", flush=True)
 
 
 def poll_loop() -> None:

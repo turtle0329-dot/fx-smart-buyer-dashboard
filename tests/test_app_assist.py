@@ -229,3 +229,19 @@ def test_rate_chat(env, monkeypatch):
     monkeypatch.setitem(L._state, "policy_ts", 0.0)
     L.check_policy()
     assert len(sent) == 1 and "한국 기준금리 0.25%p 인하" in sent[0]
+
+
+def test_policy_follow(env, monkeypatch):
+    import time as _t
+    sent = []
+    monkeypatch.setattr(L, "notify", lambda m, *a, **k: sent.append(m))
+    monkeypatch.setattr(L, "alerts_on", lambda: True)
+    monkeypatch.setattr(L, "_usdjpy", lambda: None)
+    st = ledger.load_state()
+    st["policy_follow"] = [{"code": "USA", "word": "동결", "due": _t.time() - 10, "base": {"USD": 1410.0}, "uj": None},
+                           {"code": "JPN", "word": "동결", "due": _t.time() + 999, "base": {"JPY": 8.0}, "uj": None},
+                           {"code": "KOR", "word": "동결", "due": _t.time() - 86400, "base": {"USD": 1.0}, "uj": None}]
+    ledger.save_state(st)
+    L.check_policy_follow()
+    assert len(sent) == 1 and "1달러 1,410.0 → 1,400.0원" in sent[0]          # 늦은 KOR은 버림
+    assert [f["code"] for f in ledger.load_state()["policy_follow"]] == ["JPN"]

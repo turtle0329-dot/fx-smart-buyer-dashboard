@@ -1,7 +1,7 @@
 """미국·한국·일본 기준금리 (네이버 증권 '기준금리', 키 불필요).
 
 - 채팅 '금리': 지금 기준금리 · 마지막 결정(인상/인하/동결) · 다음 발표일
-- 알림: 새 결정이 나오면 (인상·인하·동결 모두)
+- 알림: 새 결정이 나오면 (인상·인하·동결 모두) + 1시간 뒤 환율 반응
 공식 API가 아니라 가끔 실패할 수 있음 → 실패한 나라만 빠짐.
 """
 from __future__ import annotations
@@ -12,6 +12,10 @@ import requests
 
 URL = "https://m.stock.naver.com/front-api/marketIndex/productDetail"
 HEADERS = {"User-Agent": "Mozilla/5.0 (fx-dashboard)"}
+KST = dt.timezone(dt.timedelta(hours=9))
+FOLLOW_SEC = 3600   # 발표 후 반응을 볼 시간
+FLAT_PCT = 0.3      # 이보다 작게 움직이면 '거의 그대로'
+CURS = {"USA": ["USD"], "KOR": ["USD", "JPY"], "JPN": ["JPY"]}  # 나라별로 볼 환율
 
 # 키: (이름, 어느 통화에 어떤 영향인지 — 인상일 때 / 인하일 때)
 BANKS = {
@@ -99,7 +103,7 @@ def rate_text(snap: dict[str, dict]) -> str:
     return "\n".join(lines)
 
 
-def change_alert(seen: dict, snap: dict[str, dict]) -> list[str]:
+def change_alert(seen: dict, snap: dict[str, dict], decided: list | None = None) -> list[str]:
     """새 결정(발표일이 바뀜)이 나오면 알림 문구 — 인상·인하·동결 모두. seen(state)에 마지막 값을 기억한다.
     처음 보는 나라는 기억만 하고 알리지 않음 (설치 직후 옛 결정으로 알림이 가지 않게)."""
     msgs = []
@@ -110,6 +114,8 @@ def change_alert(seen: dict, snap: dict[str, dict]) -> list[str]:
             continue
         diff = round(it["rate"] - old.get("rate", it["rate"]), 2)
         name, up, down = BANKS[code]
+        if decided is not None:
+            decided.append((code, _word(diff)))
         if diff:
             msgs.append(f"🏦 {name} 기준금리 {_word(diff)}: {old['rate']:.2f}% → {it['rate']:.2f}%\n"
                         f"{up if diff > 0 else down} · 다음 결정 {_md(it['next'])}")
@@ -117,3 +123,35 @@ def change_alert(seen: dict, snap: dict[str, dict]) -> list[str]:
             msgs.append(f"🏦 {name} 기준금리 동결: {it['rate']:.2f}% 유지\n"
                         f"시장 예상대로면 환율 영향은 작아요 · 다음 결정 {_md(it['next'])}")
     return msgs
+
+
+# ---------- 발표 후 환율 반응 ----------
+
+def follow_due(ts: float) -> float:
+    """반응을 볼 시각: 발표 감지 1시간 뒤. 원화 환율이 멈춘 새벽(02~10시)이면 그날 10시 (FOMC는 새벽 발표)."""
+    t = dt.datetime.fromtimestamp(ts + FOLLOW_SEC, KST)
+    if 2 <= t.hour < 10:
+        t = t.replace(hour=10, minute=0, second=0, microsecond=0)
+    return t.timestamp()
+
+
+def _cur_line(cur: str, a: float, b: float) -> str:
+    pct = (b / a - 1) * 100
+    if cur == "JPY":
+        name, va, vb = "100엔", f"{a * 100:,.2f}", f"{b * 100:,.2f}"
+    else:
+        name, va, vb = "1달러", f"{a:,.1f}", f"{b:,.1f}"
+    verdict = ("싸짐 · 환전 유리" if pct <= -FLAT_PCT else
+               "비싸짐 · 급하지 않으면 기다리기" if pct >= FLAT_PCT else "거의 그대로")
+    return f"{name} {va} → {vb}원 ({pct:+.2f}%) {verdict}"
+
+
+def reaction_text(code: str, word: str, base: dict, now: dict,
+                  uj_base: float | None = None, uj_now: float | None = None) -> str | None:
+    """발표 때 환율(base) → 지금(now) 비교 문구. 비교할 값이 없으면 None."""
+    lines = [_cur_line(c, base[c], now[c]) for c in CURS.get(code, []) if base.get(c) and now.get(c)]
+    if not lines:
+        return None
+    if code != "KOR" and uj_base and uj_now:
+        lines.append(f"엔/달러 {uj_base:,.2f} → {uj_now:,.2f} ({(uj_now / uj_base - 1) * 100:+.2f}%)")
+    return f"⏱ {BANKS[code][0]} 금리 {word} 뒤 환율 반응\n" + "\n".join(lines)
