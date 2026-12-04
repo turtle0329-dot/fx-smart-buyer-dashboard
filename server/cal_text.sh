@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# 중앙은행 공식 홈페이지에서 금리 결정 일정 부분만 글자로 뽑아 보여준다 (읽기만 함, 아무것도 바꾸지 않음).
+#   curl -fsSL https://raw.githubusercontent.com/turtle0329-dot/fx-smart-buyer-dashboard/main/server/cal_text.sh | bash
+# 출력된 글자를 Claude에게 붙여넣으면 cb_calendar.yaml로 정리해 준다.
+set -u
+YEAR="${1:-2027}"
+
+show() {  # $1 이름, $2 주소, $3 찾을 글자
+  echo "===== $1 ($2)"
+  curl -fsSL --max-time 30 -A "Mozilla/5.0" "$2" 2>/dev/null | python3 -c '
+import html, re, sys
+key, year = sys.argv[1], sys.argv[2]
+t = html.unescape(re.sub(r"<[^>]+>", " ", sys.stdin.read()))
+t = re.sub(r"\s+", " ", t)
+hits = [m.start() for m in re.finditer(re.escape(key), t)]
+if not hits:
+    print("(찾지 못함: 페이지 형식이 다르거나 아직 발표 전)")
+for h in hits[:2]:
+    print(t[max(0, h - 80):h + 900])
+    print("...")
+' "$3" "$YEAR" || echo "(접속 실패)"
+  echo
+}
+
+show "미국 FOMC" "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm" "$YEAR FOMC Meetings"
+show "일본은행" "https://www.boj.or.jp/en/mopo/mpmsche_minu/index.htm" "$YEAR"
+show "한국은행" "https://www.bok.or.kr/eng/main/contents.do?menuNo=400069" "$YEAR"
