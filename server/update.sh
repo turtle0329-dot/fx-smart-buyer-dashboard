@@ -13,7 +13,7 @@ fi
 sudo systemctl restart fx-live
 sleep 5
 if systemctl is-active --quiet fx-live; then
-  echo "✅ 업데이트 완료: $(git -C "$APP" log -1 --format='%h %s')"
+  echo "✅ 업데이트 완료: $(sudo git -C "$APP" log -1 --format="%h %s" 2>/dev/null)"
 else
   echo "❌ 서비스가 시작되지 않았어요. 아래 내용을 Claude에게 보내주세요:"
   sudo journalctl -u fx-live -n 30 --no-pager
