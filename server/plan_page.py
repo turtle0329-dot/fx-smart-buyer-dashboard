@@ -95,6 +95,13 @@ button.ghost { background:transparent; color:var(--muted); border:1px solid var(
          padding:6px 12px; font-size:13px; border-radius:999px; }
 main { position:relative; }
 .tabbar { display:none; }
+.goal-top .big { white-space:nowrap; font-size:clamp(22px, 6.4vw, 28px); }
+.goal-top > div:last-child { min-width:0; }
+@media (max-width:640px) { .ring { width:92px; } .goal-top { gap:12px; } }
+.week { display:flex; flex-wrap:wrap; gap:10px; align-items:center; justify-content:space-between;
+        background:var(--accent-soft); border-radius:14px; padding:12px 14px; margin-top:14px; }
+.week-amt { font-size:20px; font-weight:800; font-variant-numeric:tabular-nums; margin:2px 0; }
+.week .toss-btn { margin-top:0; }
 .toss-btn { display:inline-flex; align-items:center; gap:6px; margin-top:12px; background:#3182f6; color:#fff !important;
             font-weight:700; font-size:15px; text-decoration:none; padding:11px 18px; border-radius:14px;
             box-shadow:0 4px 14px rgba(49,130,246,.28); letter-spacing:-.2px; }
@@ -200,30 +207,37 @@ def _goal_card(g: dict) -> str:
     cur = g["currency"]
     budget, spent = g.get("budget_krw"), g.get("spent_krw") or 0
     frac = spent / budget if budget else 0
+    fx = (lambda v: f"{v:,.2f} USD") if cur == "USD" else (lambda v: f"{v:,.0f} JPY")
+    # 위: 지금까지 환전한 금액
+    avg = fmt(cur, g["avg_rate"]) if g.get("avg_rate") else None
+    total = (f'<div class="small">지금까지 환전</div><div class="big">{spent:,.0f}원</div>'
+             f'<div class="small">→ {fx(g["bought_foreign"] or 0)}' + (f' · 평균 {avg}' if avg else "") + "</div>")
+    if budget:
+        total += f'<div class="small">남은 원금 {max(0, budget - spent):,.0f}원</div>'
+    # 아래: 이번 주 남은 권장 금액 + 토스 버튼
     if g["buy_krw"] and g["buy_krw"] >= 1000:
         q = f'cur={cur}&f={g["buy_foreign"]:.2f}&krw={g["buy_krw"]:.0f}'
-        action = (f'<div class="big">{g["buy_krw"]:,.0f}원</div>'
-                  f'<div class="small">≈ {g["buy_foreign"]:,.0f} {cur} · 이번 주 남은 권장 금액<br>'
-                  f'오늘 최저가 신호가 오면 텔레그램으로 알려드려요</div>'
-                  f'<a class="toss-btn" href="/go/toss?{q}">토스에서 환전하기 <span>›</span></a>')
+        week = (f'<div class="week"><div><div class="small">이번 주 남은 권장 금액</div>'
+                f'<div class="week-amt">{g["buy_krw"]:,.0f}원 <span class="small">≈ {fx(g["buy_foreign"])}</span></div>'
+                f'<div class="small">오늘 최저가 신호가 오면 텔레그램으로 알려드려요</div></div>'
+                f'<a class="toss-btn" href="/go/toss?{q}">토스에서 환전하기 <span>›</span></a></div>')
     elif g["buy_krw"] is not None:
-        action = '<div class="big">0원</div><div class="small">이번 주 권장 금액을 모두 환전했어요</div>'
+        week = '<div class="week"><div class="small">이번 주 권장 금액을 모두 환전했어요 ✅</div></div>'
     else:
-        action = '<div class="small">금액 미설정</div>'
+        week = '<div class="week"><div class="small">목표 금액이 설정되지 않았어요</div></div>'
     kind = (f'월 예산 {g["monthly_krw"]:,.0f}원' if g["type"] == "invest" and g.get("monthly_krw")
             else f'출발일 {g.get("deadline") or "미정"}')
     rows = [
         ("판단 점수", f'{g["score"]:+.2f} (기본의 {g["mult"]}배)'),
         ("과거 환율 위치", f'최근 120일 하위 {g["percentile"] * 100:.0f}%'),
-        ("누적 환전", f'{spent:,.0f}원 → {g["bought_foreign"]:,.0f} {cur}'),
-        ("평균 환율", fmt(cur, g["avg_rate"]) if g.get("avg_rate") else "-"),
         ("지금 환율", fmt(cur, g["rate"])),
     ]
     kv = "".join(f"<span>{escape(k)}</span><b>{escape(v)}</b>" for k, v in rows)
     return f"""<section class="card" data-cur="{escape(cur)}">
       <p class="card-title">{escape(g["goal"])} <span class="pill {escape(g["level"])}">{escape(g["label"])}</span></p>
-      <p class="card-sub">{escape(kind)}{f" · 원금 {budget:,.0f}원 중 사용" if budget else ""}</p>
-      <div class="goal-top">{_ring(frac, f"{frac * 100:.0f}%", "원금 사용")}<div>{action}</div></div>
+      <p class="card-sub">{escape(kind)}{f" · 원금 {budget:,.0f}원" if budget else ""}</p>
+      <div class="goal-top">{_ring(frac, f"{frac * 100:.0f}%", "원금 사용")}<div>{total}</div></div>
+      {week}
       <div class="small" style="margin-top:10px">{escape(g["note"])}</div>
       <div class="kv">{kv}</div>
     </section>"""
