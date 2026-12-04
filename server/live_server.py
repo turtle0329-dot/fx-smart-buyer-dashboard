@@ -32,7 +32,7 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from fxbuyer import autorecord, config, extras, freeview, gemini, intraday, ledger, livemarket, naver, planner, telegram, vision, webpush
+from fxbuyer import autorecord, config, extras, freeview, gemini, intraday, ledger, livemarket, naver, planner, policyrate, telegram, vision, webpush
 from server import plan_page
 
 POLL_SEC = int(os.environ.get("FX_POLL_SEC", "15"))
@@ -58,8 +58,9 @@ KST = dt.timezone(dt.timedelta(hours=9))
 _lock = threading.Lock()
 _state = {"fx": b"{}", "rates": b"{}", "ok": False, "last_error": None, "last_poll": 0,
           "daily": {}, "quotes": {}, "prev": {}, "plan": None, "plan_error": None,
-          "macro": None, "macro_json": b'{"items":{}}'}
+          "macro": None, "macro_json": b'{"items":{}}', "policy": {}, "policy_ts": 0.0}
 MACRO_SEC = 120   # 실시간 해외 지표 (엔/달러 등) 확인 주기
+POLICY_SEC = 600  # 미·한·일 기준금리 확인 주기 (바뀌면 알림)
 _fails: dict[str, list[float]] = {}   # IP별 비밀번호 실패 시각 (무차별 대입 방지)
 MAX_FAILS, LOCK_SEC = 8, 900
 _plan_lock = threading.Lock()   # 계획 계산·기록 저장은 한 번에 하나씩
@@ -717,6 +718,8 @@ def handle_text(raw: str, out=_tg, brief: bool = False) -> None:
                 link=("토스 열기", base + "/go/toss"))
         else:
             out("서버 주소(FX_PUBLIC_URL)가 없어요. update.sh를 한 번 실행해 주세요.")
+    elif cmd == "/rate":
+        out(policyrate.rate_text(policy_rates()))
     elif cmd == "/schedule":
         cfg = _cfg()
         out(planner.schedule_text(freeview.load_calendar(), dt.datetime.now(KST).date(), cfg.goals if cfg else None),
@@ -741,7 +744,7 @@ def handle_text(raw: str, out=_tg, brief: bool = False) -> None:
         amt = extras.parse_amount(text)
         out(extras.calc_text(*amt, _current(), _avg_rates()) if amt else
             "금액을 '3500엔', '$25', '5만원' 처럼 보내면 환산해 드려요.\n"
-            "명령: 뉴스 · 계획 · 리포트 · 알림 · 수익 · 도움말 (앞에 / 없이 보내도 돼요)\n"
+            "명령: 뉴스 · 금리 · 계획 · 리포트 · 알림 · 수익 · 도움말 (앞에 / 없이 보내도 돼요)\n"
             "기록: '30000엔 샀어' · '30000엔 팔았어'")
 
 
@@ -800,7 +803,38 @@ def macro_loop() -> None:
                     notify(msg)
         except Exception as e:  # noqa: BLE001
             print(f"[macro] 실패: {e}", flush=True)
+        check_policy()
         time.sleep(MACRO_SEC)
+
+
+def policy_rates(max_age: float = POLICY_SEC) -> dict:
+    """미·한·일 기준금리 (max_age초 안에 받은 값은 다시 받지 않음)."""
+    with _lock:
+        if _state["policy"] and time.time() - _state["policy_ts"] < max_age:
+            return _state["policy"]
+    snap = policyrate.snapshot()
+    if snap:
+        with _lock:
+            _state.update(policy=snap, policy_ts=time.time())
+    return snap or _state["policy"]
+
+
+def check_policy() -> None:
+    """10분마다 기준금리 확인 → 새 결정에서 바뀌었으면 알림."""
+    try:
+        with _lock:
+            fresh = time.time() - _state["policy_ts"] < POLICY_SEC
+        if fresh:
+            return
+        snap = policy_rates()
+        if not snap:
+            return
+        msgs = _mutate_state(lambda st: policyrate.change_alert(st.setdefault("policy_seen", {}), snap))
+        if alerts_on():
+            for m in msgs:
+                notify(m)
+    except Exception as e:  # noqa: BLE001
+        print(f"[policy] 실패: {e}", flush=True)
 
 
 def poll_loop() -> None:

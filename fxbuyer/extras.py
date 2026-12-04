@@ -45,11 +45,12 @@ ALIASES = {
     "도움말": "/help", "help": "/help", "사용법": "/help", "명령어": "/help", "?": "/help",
     "남은엔화": "/leftover", "기록": "/bought", "토스": "/toss", "환전": "/toss",
     "백업": "/backup", "backup": "/backup",
-    "일정": "/schedule", "schedule": "/schedule", "금리": "/schedule", "금리일정": "/schedule",
+    "일정": "/schedule", "schedule": "/schedule", "금리일정": "/schedule",
+    "금리": "/rate", "기준금리": "/rate", "rate": "/rate",
     "수익": "/profit", "팔기": "/profit", "매도": "/profit", "profit": "/profit",
 }
 BOT_COMMANDS = [  # 텔레그램 입력창의 / 메뉴에 보이는 목록
-    ("plan", "이번 주 환전 계획"), ("news", "국제 정세·오늘의 브리핑"), ("schedule", "금리 결정·여행 일정"), ("alert", "목표 환율 알림 (예: /alert JPY 900)"),
+    ("plan", "이번 주 환전 계획"), ("news", "국제 정세·오늘의 브리핑"), ("schedule", "금리 결정·여행 일정"), ("rate", "기준금리 (미국·한국·일본)"), ("alert", "목표 환율 알림 (예: /alert JPY 900)"),
     ("toss", "토스 앱 열기"), ("report", "월간 절약 리포트"), ("leftover", "여행 후 남은 엔화"), ("bought", "환전 직접 기록"),
     ("profit", "지금 팔면 얼마 · 오르면 알림"), ("backup", "기록 백업 파일 받기"), ("help", "사용법"),
 ]

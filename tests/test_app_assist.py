@@ -207,3 +207,25 @@ def test_schedule(env, monkeypatch):
     out = L.Collect()
     L.handle_text("일정", out, brief=True)
     assert "다가오는 일정" in out.items[0]["text"] and out.items[0]["link"]["url"] == "/plan#world"
+
+
+def test_rate_chat(env, monkeypatch):
+    from fxbuyer import policyrate
+    snap = {"KOR": policyrate.parse("KOR", {"result": {"closePrice": "3.25", "fluctuations": "0.25",
+            "fluctuationsType": {"name": "RISING"}, "localTradedAt": "2026-11-26T10:00:00+09:00",
+            "nextReleaseKoreaDate": "20270114"}})}
+    monkeypatch.setattr(policyrate, "snapshot", lambda: snap)
+    monkeypatch.setitem(L._state, "policy_ts", 0.0)
+    out = L.Collect()
+    L.handle_text("금리", out)
+    assert "한국 3.25%" in out.items[0]["text"]
+    sent = []
+    monkeypatch.setattr(L, "notify", lambda m, *a, **k: sent.append(m))
+    monkeypatch.setattr(L, "alerts_on", lambda: True)
+    monkeypatch.setitem(L._state, "policy_ts", 0.0)
+    L.check_policy()                       # 처음엔 기억만
+    assert sent == []
+    snap["KOR"] = dict(snap["KOR"], rate=3.0, at="2027-01-14T10:00:00+09:00")
+    monkeypatch.setitem(L._state, "policy_ts", 0.0)
+    L.check_policy()
+    assert len(sent) == 1 and "한국 기준금리 0.25%p 인하" in sent[0]
