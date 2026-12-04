@@ -757,7 +757,7 @@ class Handler(BaseHTTPRequestHandler):
         path = self.path.split("?")[0]
         if path == "/hook/toss":
             return self._hook()
-        if path not in ("/plan/record", "/plan/alert", "/plan/leftover", "/plan/login", "/plan/logout"):
+        if path not in ("/plan/record", "/plan/alert", "/plan/leftover", "/plan/delete", "/plan/login", "/plan/logout"):
             return self._send(404, b'{"error":"not found"}')
         # 다른 사이트에서 몰래 보내는 요청 차단 (Origin/Referer가 이 서버여야 함)
         src = self.headers.get("Origin") or self.headers.get("Referer") or ""
@@ -772,7 +772,8 @@ class Handler(BaseHTTPRequestHandler):
         if not self._authed():
             return
         if path != "/plan/record":
-            return self._redirect(self._tool_post(path, form), "#leftover" if path == "/plan/leftover" else "#alerts")
+            anchor = {"/plan/leftover": "#leftover", "/plan/delete": "#history"}.get(path, "#alerts")
+            return self._redirect(self._tool_post(path, form), anchor)
         cfg = _cfg()
         try:
             msg = "예산 설정이 없습니다." if not cfg else None
@@ -791,6 +792,12 @@ class Handler(BaseHTTPRequestHandler):
     def _tool_post(self, path: str, form: dict) -> str:
         f = {k: v[0] for k, v in form.items()}
         try:
+            if path == "/plan/delete":
+                with _plan_lock:
+                    ok = ledger.remove_purchase(dt.date.fromisoformat(f["date"]), f["cur"],
+                                                float(f["foreign"]), float(f["rate"]))
+                _plan_wake.set()
+                return "기록을 지웠어요." if ok else "지울 기록을 찾지 못했어요 (이미 지웠을 수 있어요)."
             if path == "/plan/leftover":
                 return set_leftover(float(f.get("amount", "0").replace(",", "") or 0)).splitlines()[0]
             if f.get("action") == "del":
@@ -809,6 +816,10 @@ class Handler(BaseHTTPRequestHandler):
             if not self._authed(login_page=path == "/plan"):
                 return
             plan = st["plan"] or refresh_plan()
+            if plan:  # 기록 목록은 파일에서 바로 (지우거나 추가한 게 곧바로 보이게)
+                plan = dict(plan, purchases=[
+                    {"date": p.date.isoformat(), "goal": p.goal, "currency": p.currency, "foreign": p.foreign_amount,
+                     "rate": p.rate, "krw": round(p.krw)} for p in ledger.load_purchases()[-50:]])
             if path == "/plan.json":
                 return self._send(200, json.dumps(plan, ensure_ascii=False).encode())
             q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)

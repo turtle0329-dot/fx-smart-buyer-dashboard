@@ -91,6 +91,12 @@ button.ghost { background:transparent; color:var(--muted); border:1px solid var(
 .advice { white-space:pre-line; font-size:14px; background:var(--accent-soft); border-radius:12px; padding:12px 14px; margin-top:12px; }
 .scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; }
 .scroll table { min-width:560px; }
+.recs { display:grid; }
+.rec { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:10px 0; border-bottom:1px dashed var(--line); }
+.rec b { font-size:16px; font-variant-numeric:tabular-nums; }
+.rec-krw { color:var(--muted); font-size:14px; margin-left:4px; font-variant-numeric:tabular-nums; }
+.rec form { display:block; flex:none; }
+.rec button.ghost { padding:5px 10px; }
 .theme { position:absolute; top:18px; right:16px; background:var(--card); color:var(--text); border:1px solid var(--line);
          padding:6px 12px; font-size:13px; border-radius:999px; }
 main { position:relative; }
@@ -246,7 +252,7 @@ def _goal_card(g: dict) -> str:
 
 
 JUMP = [("plan", "📋 계획"), ("world", "🌏 정세"), ("calc", "🧮 계산기"), ("alerts", "🎯 목표 알림"), ("move", "⚡ 오늘 변동"),
-        ("report", "📊 월간 리포트"), ("leftover", "🧳 남은 엔화"), ("record", "📝 기록")]
+        ("report", "📊 월간 리포트"), ("leftover", "🧳 남은 엔화"), ("history", "📝 기록")]
 CUR_KO = {"USD": "달러", "JPY": "엔"}
 
 
@@ -636,21 +642,23 @@ def render(plan: dict | None, cfg, error: str | None, msg: str, ext: dict | None
     rate_hint = ""
     if first:
         rate_hint = f'{first["rate"] * (100 if first["currency"] == "JPY" else 1):.2f}'
-    form = f"""<section class="card" id="record" style="margin-top:16px"><p class="card-title">환전 기록하기</p>
-      <p class="card-sub">토스에서 환전한 뒤 입력하세요 (텔레그램 알림의 버튼으로도 기록됩니다). 엔화 환율은 100엔 기준으로 써도 됩니다.</p>
-      <form method="post" action="/plan/record">
-        <label>목표<select name="goal">{opts}</select></label>
-        <label>외화 금액<input name="foreign" inputmode="decimal" required placeholder="예: 300"></label>
-        <label>환율<input name="rate" inputmode="decimal" required value="{rate_hint}"></label>
-        <button type="submit">기록</button>
-      </form></section>"""
+    def rec(p: dict) -> str:
+        c = p["currency"]
+        amt = f'${p["foreign"]:,.2f}' if c == "USD" else f'¥{p["foreign"]:,.0f}'
+        return (f'<div class="rec" data-cur="{c}"><div><b>{amt}</b> <span class="rec-krw">{p["krw"]:,.0f}원</span>'
+                f'<div class="small" style="white-space:nowrap">{escape(p["date"][5:].replace("-", "/"))} · {escape(fmt(c, p["rate"]))}</div></div>'
+                f'<form method="post" action="/plan/delete" onsubmit="return confirm(\'이 기록을 지울까요?\')">'
+                f'<input type="hidden" name="date" value="{escape(p["date"])}"><input type="hidden" name="cur" value="{c}">'
+                f'<input type="hidden" name="foreign" value="{p["foreign"]}"><input type="hidden" name="rate" value="{p["rate"]}">'
+                f'<button class="ghost">삭제</button></form></div>')
 
-    rows = "".join(
-        f'<tr data-cur="{p["currency"]}"><td>{p["date"]}</td><td>{escape(p["goal"])}</td><td>{p["foreign"]:,.2f} {p["currency"]}</td>'
-        f'<td>{fmt(p["currency"], p["rate"])}</td><td>{p["krw"]:,.0f}원</td></tr>'
-        for p in reversed(plan["purchases"]))
-    table = ('<section class="card" id="history"><p class="card-title">환전 기록</p><p class="card-sub">최근 50건</p>'
-             + (f'<div class="scroll"><table><tr><th>날짜</th><th>목표</th><th>외화</th><th>환율</th><th>원화</th></tr>{rows}</table></div>'
-                if rows else '<div class="empty">아직 기록이 없습니다.</div>') + "</section>")
+    purchases = list(reversed(plan["purchases"]))
+    recs = "".join(rec(p) for p in purchases)
+    recs += "".join(f'<div class="empty" data-cur="{c}">{"달러" if c == "USD" else "엔화"} 환전 기록이 아직 없어요.</div>'
+                    for c in ("USD", "JPY") if purchases and not any(p["currency"] == c for p in purchases))
+    table = ('<section class="card" id="history"><p class="card-title">📝 환전 기록</p>'
+             '<p class="card-sub">최근 50건 · 텔레그램에 토스 캡처를 보내거나 \'30000엔 샀어\'처럼 보내면 기록돼요</p>'
+             + (f'<div class="recs">{recs}</div>' if purchases else '<div class="empty">아직 기록이 없습니다.</div>')
+             + "</section>")
     auto = _auto_card(ext) if ext else ""
-    return head + top + goals + news_card + _tools(ext) + form + table + auto + tail + "</main></body></html>"
+    return head + top + goals + news_card + _tools(ext) + table + auto + tail + "</main></body></html>"
