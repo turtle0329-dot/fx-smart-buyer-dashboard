@@ -32,7 +32,7 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from fxbuyer import autorecord, config, extras, freeview, gemini, intraday, ledger, naver, planner, telegram, vision, webpush
+from fxbuyer import autorecord, config, extras, freeview, gemini, intraday, ledger, livemarket, naver, planner, telegram, vision, webpush
 from server import plan_page
 
 POLL_SEC = int(os.environ.get("FX_POLL_SEC", "15"))
@@ -57,7 +57,9 @@ KST = dt.timezone(dt.timedelta(hours=9))
 
 _lock = threading.Lock()
 _state = {"fx": b"{}", "rates": b"{}", "ok": False, "last_error": None, "last_poll": 0,
-          "daily": {}, "quotes": {}, "prev": {}, "plan": None, "plan_error": None}
+          "daily": {}, "quotes": {}, "prev": {}, "plan": None, "plan_error": None,
+          "macro": None, "macro_json": b'{"items":{}}'}
+MACRO_SEC = 120   # 실시간 해외 지표 (엔/달러 등) 확인 주기
 _fails: dict[str, list[float]] = {}   # IP별 비밀번호 실패 시각 (무차별 대입 방지)
 MAX_FAILS, LOCK_SEC = 8, 900
 _plan_lock = threading.Lock()   # 계획 계산·기록 저장은 한 번에 하나씩
@@ -373,6 +375,7 @@ def page_extras(month: str | None) -> dict:
         "month": month, "months": months, "report": extras.monthly_stats(ps, daily, month),
         "leftover": lo, "leftover_advice": leftover_advice(lo["amount"], fresh=False) if lo and lo.get("amount") else None,
         "hook_url": hook_url(),
+        "macro": _state.get("macro"),
     }
 
 
@@ -759,6 +762,23 @@ def _rates_payload(data: dict, quotes: dict) -> dict:
     }
 
 
+def macro_loop() -> None:
+    """2분마다 엔/달러·닛케이·달러인덱스·미 10년 금리 + 엔/달러 1시간 급변 알림."""
+    while True:
+        try:
+            snap = livemarket.snapshot()
+            with _lock:
+                _state.update(macro=snap, macro_json=json.dumps(snap, ensure_ascii=False).encode())
+            if alerts_on():
+                msg = _mutate_state(lambda st: livemarket.move_alert(
+                    st.setdefault("macro_seen", {}), snap["items"].get("USDJPY"), time.time()))
+                if msg:
+                    notify(msg)
+        except Exception as e:  # noqa: BLE001
+            print(f"[macro] 실패: {e}", flush=True)
+        time.sleep(MACRO_SEC)
+
+
 def poll_loop() -> None:
     daily, daily_at = {}, 0.0
     while True:
@@ -1109,6 +1129,8 @@ class Handler(BaseHTTPRequestHandler):
                                                 q.get("krw", [""])[0]).encode(), "text/html; charset=utf-8")
         elif path == "/rates":
             self._send(200, st["rates"])
+        elif path == "/macro.json":  # 실시간 해외 지표 (개인 정보 없음)
+            self._send(200, st["macro_json"])
         elif path == "/data/live.json":  # 서버에서 연 페이지는 같은 서버의 실시간 데이터를 사용
             proto = self.headers.get("X-Forwarded-Proto", "http")
             host = self.headers.get("Host", f"{HOST}:{PORT}")
@@ -1137,6 +1159,7 @@ def main() -> None:
     intraday.OUT.parent.mkdir(parents=True, exist_ok=True)
     threading.Thread(target=poll_loop, daemon=True).start()
     threading.Thread(target=plan_loop, daemon=True).start()
+    threading.Thread(target=macro_loop, daemon=True).start()
     threading.Thread(target=telegram_loop, daemon=True).start()
     threading.Timer(30, _plan_wake.set).start()  # 첫 환율을 받은 뒤 바로 계획 계산
     print(f"fx-live listening on {HOST}:{PORT}, poll {POLL_SEC}s, data {intraday.OUT}", flush=True)

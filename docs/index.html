@@ -85,6 +85,16 @@
   .row2 { display: grid; grid-template-columns: 1.5fr 1fr; gap: 16px; }
   .row2 .card { margin-bottom: 0; }
   .row-gap { height: 16px; }
+  .macro { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 12px; }
+  .macro:empty { display: none; }
+  .mtile { background: var(--card); border-radius: 16px; padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .mtile .n, .mtile .h { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mtile .r2 { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  .mtile b { font-size: 17px; font-variant-numeric: tabular-nums; }
+  .mtile .c { font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .mtile .c.up { color: var(--up); } .mtile .c.down { color: var(--down); }
+  .mtile svg { flex: 0 1 52px; min-width: 24px; width: 52px; height: 24px; }
+  .mtile polyline { fill: none; stroke: var(--accent); stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
 
   .hero { display: grid; grid-template-columns: 250px 1fr; gap: 28px; align-items: center; padding: 28px 28px 22px; }
   .hero-left { text-align: left; }
@@ -199,6 +209,7 @@
     </div>
   </section>
 
+  <div class="macro" id="macro" aria-label="실시간 해외 지표"></div>
   <div class="row2">
     <section class="card" id="gauges2"></section>
     <section class="card" id="glance"></section>
@@ -313,6 +324,30 @@ function render() {
   renderGlance(current, c);
   renderAlerts(current, c);
   renderHistory(current, c);
+  renderMacro();
+}
+
+// 실시간 해외 지표 (서버가 2분마다 수집): 엔화 → 엔/달러·닛케이, 달러 → 달러인덱스·미 10년 금리
+let macro = null;
+function renderMacro() {
+  const box = document.getElementById("macro");
+  const items = Object.values((macro && macro.items) || {}).filter((it) => it.cur === current);
+  const f = (it, k) => it[k] == null ? "-" : (it.kind === "bp" ? `${it[k] >= 0 ? "+" : ""}${it[k].toFixed(0)}bp` : `${it[k] >= 0 ? "+" : ""}${it[k].toFixed(2)}%`);
+  const spark = (v) => {
+    if (!v || v.length < 2) return "";
+    const lo = Math.min(...v), hi = Math.max(...v), r = (hi - lo) || 1;
+    return `<svg viewBox="0 0 56 26" aria-hidden="true"><polyline points="${v.map((x, i) => `${(i * 56 / (v.length - 1)).toFixed(1)},${(24 - (x - lo) / r * 22).toFixed(1)}`).join(" ")}"/></svg>`;
+  };
+  box.innerHTML = items.map((it) => `<div class="mtile" title="${it.desc || ""}"><span class="n">${it.name}</span>
+    <div class="r2"><b>${it.last.toLocaleString("ko-KR", { minimumFractionDigits: it.kind === "bp" ? 3 : 2, maximumFractionDigits: it.kind === "bp" ? 3 : 2 })}</b>${spark(it.spark)}</div>
+    <span class="c ${(it.day || 0) > 0 ? "up" : "down"}">오늘 ${f(it, "day")}</span><span class="h">1시간 ${f(it, "hour")} · ${hm(it.ts)}</span></div>`).join("");
+}
+async function pollMacro() {
+  if (!liveUrl) return;
+  try {
+    const r = await fetch(liveUrl + "/macro.json", { cache: "no-store" });
+    if (r.ok) { macro = await r.json(); if (data) renderMacro(); }
+  } catch {}
 }
 
 // 원판 게이지 (회색 바탕 + 파란 호, 둥근 끝)
@@ -640,7 +675,7 @@ async function initLive() {
     const r = await fetch("data/live.json?t=" + Date.now(), { cache: "no-store" });
     if (r.ok) { const j = await r.json(); liveUrl = j.url ? j.url.replace(/\/$/, "") : null; liveIsServer = !!j.server; }
   } catch {}
-  if (liveUrl) { pollLive(); setInterval(pollLive, 15_000); }
+  if (liveUrl) { pollLive(); setInterval(pollLive, 15_000); pollMacro(); setInterval(pollMacro, 60_000); }
   if (liveIsServer) document.getElementById("footer").textContent =
     "하나은행 매매기준율 (네이버 증권) · 서버가 15초마다 기록 · 토스와 고시 시점이 달라 몇십 전 차이가 날 수 있어요";
 }

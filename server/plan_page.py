@@ -6,7 +6,7 @@ import json
 import re
 from html import escape
 
-from fxbuyer import extras, freeview, market
+from fxbuyer import extras, freeview, livemarket, market
 from fxbuyer.rates import fmt
 
 KST = dt.timezone(dt.timedelta(hours=9))
@@ -181,6 +181,13 @@ main { position:relative; }
 .tile { background:var(--bg); border-radius:12px; padding:10px 12px; }
 .tile b { display:block; font-size:18px; font-variant-numeric:tabular-nums; }
 .tile .small { display:block; }
+.live-tiles .tile { display:flex; flex-direction:column; gap:2px; min-width:0; }
+.live-tiles .r2 { display:flex; align-items:center; justify-content:space-between; gap:6px; }
+.live-tiles .r2 b { font-size:18px; }
+.live-tiles .spark { flex:0 1 52px; min-width:24px; width:52px; height:24px; }
+.live-tiles .chg { font-size:13px; font-weight:700; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.live-tiles .small { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.spark polyline { fill:none; stroke:var(--accent); stroke-width:1.6; stroke-linejoin:round; stroke-linecap:round; }
 .verdict { display:grid; gap:10px; margin:6px 0 4px; }
 .verdict > div { background:var(--accent-soft); border-radius:10px; padding:10px 12px; font-size:14px; }
 .events { list-style:none; padding:0; margin:6px 0 0; }
@@ -524,7 +531,35 @@ def _briefing(plan: dict) -> str:
             f'<div class="brief-t">{"".join(_brief_line(l) for l in b["text"].splitlines())}</div></div>')
 
 
-def _world_card(plan: dict, upd: str) -> str:
+def _spark(vals: list[float]) -> str:
+    if len(vals) < 2:
+        return ""
+    lo, hi = min(vals), max(vals)
+    rng = (hi - lo) or 1
+    pts = " ".join(f"{i * 64 / (len(vals) - 1):.1f},{26 - (v - lo) / rng * 24:.1f}" for i, v in enumerate(vals))
+    return f'<svg class="spark" viewBox="0 0 64 28" aria-hidden="true"><polyline points="{pts}"/></svg>'
+
+
+def _live_tiles(macro: dict | None) -> str:
+    """실시간 해외 지표 (2분마다): 값 · 오늘 변화 · 1시간 변화 · 최근 3시간 흐름."""
+    items = (macro or {}).get("items") or {}
+    if not items:
+        return '<div class="small">실시간 지표를 받는 중이에요.</div>'
+    t = ""
+    for it in items.values():
+        cls = "up" if (it.get("day") or 0) > 0 else "down"
+        val = f'{it["last"]:,.3f}' if it["kind"] == "bp" else f'{it["last"]:,.2f}'
+        when = dt.datetime.fromtimestamp(it["ts"], KST).strftime("%H:%M")
+        t += (f'<div class="tile" data-cur="{it["cur"]}" title="{escape(it["desc"])}"><span class="small">{escape(it["name"])}</span>'
+              f'<div class="r2"><b>{val}</b>{_spark(it.get("spark") or [])}</div>'
+              f'<span class="chg {cls}">오늘 {escape(livemarket.fmt(it, "day"))}</span>'
+              f'<span class="small">1시간 {escape(livemarket.fmt(it, "hour"))} · {when}</span>'
+              f'<span class="small">{escape(it["desc"])}</span></div>')
+    return (f'<div class="tiles live-tiles">{t}</div>'
+            f'<div class="note">엔/달러가 1시간에 {livemarket.MOVE_PCT:g}% 넘게 움직이면 알림으로 알려요</div>')
+
+
+def _world_card(plan: dict, upd: str, macro: dict | None = None) -> str:
     """🌏 국제 정세: 종합 판단 · 시장 지표 · 금리 일정 · 헤드라인."""
     claude = plan.get("news_mode") == "claude"
     mode = "Claude 뉴스 분석" if claude else "시장 지표·뉴스·금리 일정"
@@ -570,7 +605,8 @@ def _world_card(plan: dict, upd: str) -> str:
             f'<p class="card-title">국제 정세</p>'
             f'<p class="card-sub">{escape(mode)} · 점수가 +면 외화가 오를 전망 · 판단에 {plan["news_weight"]:.0%} 반영 · {upd}</p>'
             f'{_briefing(plan)}<div class="verdict">{verdict}</div>'
-            f'<p class="sub-h">시장 지표</p>{tiles}'
+            f'<p class="sub-h">실시간 지표</p>{_live_tiles(macro)}'
+            f'<p class="sub-h">시장 지표 (5일)</p>{tiles}'
             f'<p class="sub-h">금리 결정 (2주 안)</p>{ev}'
             f'<p class="sub-h">뉴스</p><div class="heads">{heads}</div></section>')
 
@@ -859,7 +895,7 @@ def render(plan: dict | None, cfg, error: str | None, msg: str, ext: dict | None
         return dict(g, held=tuple(hold.get(g["currency"], (0.0, 0.0))), realized=real.get(g["currency"]))
     goals = pick + '<div class="goals" id="plan">' + "".join(_goal_card(enrich(g)) for g in plan["goals"]) + "</div>"
 
-    news_card = _world_card(plan, upd)
+    news_card = _world_card(plan, upd, (ext or {}).get("macro"))
 
     rates = {g["goal"]: g["rate"] * (100 if g["currency"] == "JPY" else 1) for g in plan["goals"]}
     opts = "".join(f'<option value="{escape(g.name)}" data-cur="{g.currency}" data-rate="{rates.get(g.name, 0):.2f}">'
