@@ -47,6 +47,11 @@ def fetch_commands(offset: int | None) -> tuple[list[str], int | None]:
 
 # ---------- 서버용 (상시 실행: 버튼 + 롱폴링) ----------
 
+def set_commands(commands: list[tuple[str, str]]) -> None:
+    if enabled():
+        _call("setMyCommands", commands=[{"command": c, "description": d} for c, d in commands])
+
+
 def send_button(text: str, button_text: str, callback_data: str) -> None:
     if not enabled():
         return

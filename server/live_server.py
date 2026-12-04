@@ -337,6 +337,10 @@ def _alert_cmd(st: dict, text: str) -> str:
 def telegram_loop() -> None:
     """텔레그램 명령·버튼 처리 (롱폴링)."""
     offset = None
+    try:  # 입력창 / 메뉴에 명령 목록 표시
+        telegram.set_commands(extras.BOT_COMMANDS)
+    except Exception as e:  # noqa: BLE001
+        print(f"[telegram] 메뉴 설정 실패: {e}", flush=True)
     while telegram.enabled():
         try:
             events, offset = telegram.poll_updates(offset)
@@ -349,7 +353,7 @@ def telegram_loop() -> None:
                 if ev["kind"] == "button" and ev["data"].startswith("buy:"):
                     telegram.answer_button(ev["id"], ev["message_id"], ev["text"], _handle_button(ev["data"]))
                     continue
-                text = ev.get("text", "")
+                text = extras.normalize_command(ev.get("text", ""))
                 cmd = text.split()[0].split("@")[0].lower() if text.split() else ""
                 if cmd in ("/start", "/help"):
                     telegram.send(planner.HELP)
@@ -378,7 +382,8 @@ def telegram_loop() -> None:
                 elif not text.startswith("/"):
                     amt = extras.parse_amount(text)
                     telegram.send(extras.calc_text(*amt, _current(), _avg_rates()) if amt else
-                                  "금액을 '3500엔', '$25', '5만원' 처럼 보내면 환산해 드려요. 명령어: /help")
+                                  "금액을 '3500엔', '$25', '5만원' 처럼 보내면 환산해 드려요.\n"
+                                  "명령: 뉴스 · 계획 · 리포트 · 알림 · 도움말 (앞에 / 없이 보내도 돼요)")
             except Exception as e:  # noqa: BLE001
                 print(f"[telegram] 처리 실패: {e}", flush=True)
 

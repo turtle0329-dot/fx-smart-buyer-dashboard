@@ -33,6 +33,31 @@ def normalize(cur: str, rate: float) -> float:
     return rate / 100 if cur == "JPY" and rate > 50 else rate
 
 
+# ---------- 텔레그램: / 없이 한글로도 명령 ----------
+ALIASES = {
+    "뉴스": "/news", "정세": "/news", "news": "/news", "브리핑": "/news",
+    "계획": "/plan", "plan": "/plan", "현황": "/plan",
+    "리포트": "/report", "report": "/report", "보고서": "/report",
+    "알림": "/alert", "알림목록": "/alert", "alert": "/alert",
+    "도움말": "/help", "help": "/help", "사용법": "/help", "명령어": "/help", "?": "/help",
+    "남은엔화": "/leftover", "기록": "/bought",
+}
+BOT_COMMANDS = [  # 텔레그램 입력창의 / 메뉴에 보이는 목록
+    ("plan", "이번 주 환전 계획"), ("news", "국제 정세·오늘의 브리핑"), ("alert", "목표 환율 알림 (예: /alert JPY 900)"),
+    ("report", "월간 절약 리포트"), ("leftover", "여행 후 남은 엔화"), ("bought", "환전 직접 기록"),
+    ("help", "사용법"),
+]
+
+
+def normalize_command(text: str) -> str:
+    """'뉴스' → '/news', '알림 JPY 900' → '/alert JPY 900'. 명령이 아니면 그대로."""
+    parts = text.strip().split(maxsplit=1)
+    if not parts or parts[0].startswith("/"):
+        return text.strip()
+    cmd = ALIASES.get(parts[0].lower())
+    return f"{cmd} {parts[1]}".strip() if cmd and len(parts) > 1 else (cmd or text.strip())
+
+
 # ---------- ① 목표 환율 알림 ----------
 
 ALERT_HELP = ("형식: /alert <USD|JPY> <환율>\n"

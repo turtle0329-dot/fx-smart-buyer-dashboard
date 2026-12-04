@@ -20,7 +20,7 @@ KST = dt.timezone(dt.timedelta(hours=9))
 NEWS_CACHE_HOURS = 6
 WORLD_CACHE_MIN = 60   # 무료 정세(헤드라인·지표) 갱신 간격
 
-HELP = """사용법
+HELP = """사용법 (앞에 / 없이 '뉴스', '계획', '리포트', '알림', '도움말'만 보내도 돼요)
 /plan — 이번 주 환전 계획
 /bought <USD|JPY|목표이름> <외화금액> <환율> — 직접 기록
    예) /bought USD 300 1385.2

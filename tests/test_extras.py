@@ -72,3 +72,12 @@ def test_leftover():
     assert extras.leftover_sell_signal(lo, 9.5, 0.9, "W1")
     assert extras.leftover_sell_signal(lo, 9.5, 0.9, "W1") is None
     assert extras.leftover_sell_signal(lo, 9.5, 0.5, "W2") is None
+
+
+def test_korean_aliases():
+    assert extras.normalize_command("뉴스") == "/news"
+    assert extras.normalize_command(" News ") == "/news"
+    assert extras.normalize_command("알림 JPY 900") == "/alert JPY 900"
+    assert extras.normalize_command("/plan") == "/plan"
+    assert extras.normalize_command("3500엔") == "3500엔"
+    assert extras.normalize_command("안녕") == "안녕"
