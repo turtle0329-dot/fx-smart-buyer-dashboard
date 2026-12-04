@@ -5,20 +5,21 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>오늘의 환율</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.css">
 <style>
   :root {
-    --bg: #f2f6f9; --card: #ffffff; --text: #2a3542; --muted: #8995a2; --line: #e5ecf2;
-    --accent: #47b0e6; --accent-2: #8fd0f2; --accent-soft: #e3f3fc; --band: #bfe5f8;
-    --gray: #b8c1ca; --track: #e2e6ea; --gray-2: #6e7a86; --up: #ec7a7f; --down: #2f97d6;
-    --shadow: 0 2px 10px rgba(40, 90, 130, 0.06);
+    --bg: #f2f4f6; --card: #ffffff; --text: #191f28; --muted: #8b95a1; --line: #e5e8eb;
+    --accent: #3182f6; --accent-2: #90c2ff; --accent-soft: #e8f3ff; --band: #c9e0ff;
+    --gray: #d1d6db; --track: #e5e8eb; --gray-2: #6b7684; --up: #f04452; --down: #3182f6;
+    --shadow: none;
   }
   :root[data-theme="dark"] {
-    --bg: #0e1620; --card: #16212c; --text: #e5edf4; --muted: #8b9aa8; --line: #253444;
-    --accent: #5bc2f2; --accent-2: #3b8fbf; --accent-soft: #15324a; --band: #1f4f6e;
-    --gray: #4a5866; --track: #26323f; --gray-2: #9aa8b5; --up: #f08c90; --down: #5bc2f2;
+    --bg: #101013; --card: #1c1c21; --text: #edeef0; --muted: #8b8f98; --line: #2a2a31;
+    --accent: #4c8df6; --accent-2: #2f5faf; --accent-soft: #1b2a44; --band: #24406e;
+    --gray: #4a4d55; --track: #2a2a31; --gray-2: #9ea3ad; --up: #f2555f; --down: #5a9bf8;
     --shadow: none;
-    --glow: drop-shadow(0 0 3px rgba(91, 194, 242, 0.35));
-    --glow-box: 0 0 6px rgba(91, 194, 242, 0.22);
+    --glow: drop-shadow(0 0 3px rgba(76, 141, 246, 0.35));
+    --glow-box: 0 0 6px rgba(76, 141, 246, 0.22);
   }
   :root[data-theme="dark"] .seg .arc { filter: var(--glow); }
   :root[data-theme="dark"] .pills button[aria-selected="true"],
@@ -28,10 +29,11 @@
   :root[data-theme="dark"] .dot.on { box-shadow: 0 0 4px var(--accent); }
   :root[data-theme="dark"] .hero-left .pct-small.down,
   :root[data-theme="dark"] .stats .v.down,
-  :root[data-theme="dark"] ul.alerts .down { text-shadow: 0 0 6px rgba(91, 194, 242, 0.3); }
+  :root[data-theme="dark"] ul.alerts .down { text-shadow: 0 0 6px rgba(76, 141, 246, 0.3); }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--text);
-         font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; }
+         font: 15px/1.55 "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; letter-spacing: -0.2px; }
+  button, input, select { font-family: inherit; }
   .band { height: 3px; background: var(--accent); }
   main { max-width: 1040px; margin: 0 auto; padding: 22px 16px 48px; position: relative; }
   .topbtns { position: absolute; top: 14px; right: 16px; display: flex; gap: 6px; z-index: 2; }
@@ -392,7 +394,7 @@ const glowPlugin = {
     if (document.documentElement.dataset.theme !== "dark") return;
     const ctx = ch.ctx;
     ctx.save();
-    ctx.shadowColor = "rgba(91, 194, 242, 0.4)";
+    ctx.shadowColor = "rgba(76, 141, 246, 0.4)";
     ctx.shadowBlur = args.index === 0 ? 5 : 0;
   },
   afterDatasetDraw(ch) {
@@ -411,7 +413,7 @@ const bubbleLabels = {
       if (!el) continue;
       const text = m.text;
       ctx.save();
-      ctx.font = "700 11px -apple-system, 'Noto Sans KR', sans-serif";
+      ctx.font = "700 11px 'Pretendard Variable', Pretendard, -apple-system, sans-serif";
       const w = ctx.measureText(text).width + 14, h = 20;
       let x = Math.min(Math.max(el.x - w / 2, ch.chartArea.left), ch.chartArea.right - w);
       const y = m.below ? el.y + 10 : el.y - h - 10;

@@ -12,12 +12,13 @@ from fxbuyer.rates import fmt
 KST = dt.timezone(dt.timedelta(hours=9))
 
 CSS = """
-:root { --bg:#f2f6f9; --card:#fff; --text:#2a3542; --muted:#8995a2; --line:#e5ecf2; --accent:#47b0e6;
-        --accent-2:#8fd0f2; --accent-soft:#e3f3fc; --track:#e2e6ea; --up:#ec7a7f; --down:#2f97d6; --gray-2:#6e7a86; }
-:root[data-theme="dark"] { --bg:#0e1620; --card:#16212c; --text:#e5edf4; --muted:#8b9aa8; --line:#253444;
-        --accent:#5bc2f2; --accent-2:#3b8fbf; --accent-soft:#15324a; --track:#26323f; --up:#f08c90; --down:#5bc2f2; --gray-2:#9aa8b5; }
+:root { --bg:#f2f4f6; --card:#fff; --text:#191f28; --muted:#8b95a1; --line:#e5e8eb; --accent:#3182f6;
+        --accent-2:#90c2ff; --accent-soft:#e8f3ff; --track:#e5e8eb; --up:#f04452; --down:#3182f6; --gray-2:#6b7684; }
+:root[data-theme="dark"] { --bg:#101013; --card:#1c1c21; --text:#edeef0; --muted:#8b8f98; --line:#2a2a31;
+        --accent:#4c8df6; --accent-2:#2f5faf; --accent-soft:#1b2a44; --track:#2a2a31; --up:#f2555f; --down:#5a9bf8; --gray-2:#9ea3ad; }
 * { box-sizing:border-box; }
-body { margin:0; background:var(--bg); color:var(--text); font:15px/1.55 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",sans-serif; }
+body { margin:0; background:var(--bg); color:var(--text); font:15px/1.55 "Pretendard Variable",Pretendard,-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;
+       letter-spacing:-.2px; }
 .band { height:3px; background:var(--accent); }
 main { max-width:960px; margin:0 auto; padding:22px 16px 48px; }
 header { text-align:center; margin-bottom:18px; }
@@ -28,7 +29,7 @@ a { color:var(--accent); }
 .pills { display:inline-flex; gap:2px; background:var(--card); border:1px solid var(--line); border-radius:999px; padding:4px; }
 .pills a { color:var(--muted); font-weight:700; padding:7px 20px; border-radius:999px; text-decoration:none; font-size:15px; }
 .pills a.on { background:var(--accent); color:#fff; }
-:root[data-theme="dark"] .pills a.on { box-shadow:0 0 6px rgba(91,194,242,.22); }
+:root[data-theme="dark"] .pills a.on { box-shadow:0 0 6px rgba(76,141,246,.22); }
 .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:22px; margin-bottom:16px; }
 .card-title { font-weight:800; font-size:16px; margin:0 0 2px; }
 .card-sub { color:var(--muted); font-size:12px; margin:0 0 14px; }
@@ -38,7 +39,7 @@ a { color:var(--accent); }
 .ring { width:110px; flex:none; }
 .ring .v { font-size:18px; font-weight:800; fill:var(--text); }
 .ring .l { font-size:8px; fill:var(--muted); }
-:root[data-theme="dark"] .ring .arc { filter:drop-shadow(0 0 3px rgba(91,194,242,.35)); }
+:root[data-theme="dark"] .ring .arc { filter:drop-shadow(0 0 3px rgba(76,141,246,.35)); }
 .pill { display:inline-block; padding:1px 7px; border-radius:6px; font-size:12px; font-weight:700; color:var(--down);
         background:var(--accent-soft); vertical-align:2px; margin-left:4px; }
 .pill.WAIT { color:var(--gray-2); background:var(--track); } .pill.NORMAL { color:var(--text); background:var(--track); }
@@ -156,7 +157,7 @@ main { position:relative; }
                                 border-radius:999px; padding:4px; }
   body.tabbed .curpick button { background:transparent; color:var(--muted); padding:7px 26px; border-radius:999px; font-size:15px; }
   body.tabbed .curpick button[aria-selected="true"] { background:var(--accent); color:#fff; }
-  :root[data-theme="dark"] body.tabbed .curpick button[aria-selected="true"] { box-shadow:0 0 6px rgba(91,194,242,.22); }
+  :root[data-theme="dark"] body.tabbed .curpick button[aria-selected="true"] { box-shadow:0 0 6px rgba(76,141,246,.22); }
   body.tabbed.cur-filter [data-cur]:not(.cur-on) { display:none !important; }
   body.tabbed header h1 { font-size:19px; }
   body.tabbed header .sub { display:none; }
@@ -452,7 +453,7 @@ APP_JS = """<script>
 (function(){
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(function(){});
   var r = document.documentElement, meta = document.querySelector('meta[name="theme-color"]');
-  function tc(){ if (meta) meta.content = r.dataset.theme === "dark" ? "#16212c" : "#ffffff"; }
+  function tc(){ if (meta) meta.content = r.dataset.theme === "dark" ? "#1c1c21" : "#ffffff"; }
   tc(); new MutationObserver(tc).observe(r, {attributes:true, attributeFilter:["data-theme"]});
   var standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
   // 앱을 다시 열면(1분 이상 지난 뒤) 최신 환율로 새로고침
@@ -529,6 +530,7 @@ def _head(title: str) -> str:
     return ('<!doctype html><html lang="ko" data-theme="light"><head><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">'
             f'<title>{escape(title)}</title>'
+            '<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.css">'
             '<link rel="manifest" href="/manifest.webmanifest">'
             '<link rel="icon" href="/icons/icon-192.png">'
             '<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">'
