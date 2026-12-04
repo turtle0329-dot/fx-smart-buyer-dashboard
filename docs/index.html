@@ -435,7 +435,24 @@ const bubbleLabels = {
 
 function renderChart(cur, c) {
   if (!window.Chart) return;
-  const pts = c.points.map(([t, p]) => ({ x: t, y: p * unit(cur) }));
+  const raw = c.points.map(([t, p]) => ({ x: t, y: p * unit(cur) }));
+  // 촘촘한 실시간 점은 일정 시간 칸마다 평균 내어 톱니·가시 번짐을 없앰 (최고/최저 점은 그대로 유지)
+  let rlo = 0, rhi = 0;
+  raw.forEach((p, i) => { if (p.y < raw[rlo].y) rlo = i; if (p.y > raw[rhi].y) rhi = i; });
+  const win = Math.max(300, (raw[raw.length - 1].x - raw[0].x) / 120);
+  const pts = [];
+  for (let i = 0; i < raw.length;) {
+    const k = Math.floor(raw[i].x / win);
+    const special = (j) => j === 0 || j === raw.length - 1 || j === rlo || j === rhi;
+    let j = i, sx = 0, sy = 0;
+    const keep = [];
+    for (; j < raw.length && Math.floor(raw[j].x / win) === k; j++) {
+      sx += raw[j].x; sy += raw[j].y;
+      if (special(j)) keep.push(raw[j]);
+    }
+    if (keep.length) pts.push(...keep); else pts.push({ x: sx / (j - i), y: sy / (j - i) });
+    i = j;
+  }
   const dayStart = Date.parse(c.date + "T00:00:00+09:00") / 1000;
   const accent = css("--accent"), grid = css("--line"), muted = css("--muted");
   let lo = 0, hi = 0;
@@ -447,19 +464,25 @@ function renderChart(cur, c) {
   const yPad = Math.max((pts[hi].y - pts[lo].y) * 0.35, pts[hi].y * 0.0006);
   // 매 시각 첫 점에 빈 원 표시, 시간별 평균선
   const hourKey = (t) => Math.floor((t + 9 * 3600) / 3600);
-  const marker = pts.map((p, i) => i === 0 || hourKey(p.x) !== hourKey(pts[i - 1].x) || i === pts.length - 1);
+  // 매 시각 표시는 서로 40분 이상 떨어진 것만 (겹친 원 방지)
+  let lastMark = -Infinity;
+  const marker = pts.map((p, i) => {
+    const on = i === pts.length - 1 || ((i === 0 || hourKey(p.x) !== hourKey(pts[i - 1].x)) && p.x - lastMark >= 2400 && pts[pts.length - 1].x - p.x >= 2400);
+    if (on) lastMark = p.x;
+    return on;
+  });
   const buckets = new Map();
-  for (const p of pts) { const k = hourKey(p.x); const b = buckets.get(k) || { s: 0, n: 0, t: 0 }; b.s += p.y; b.n++; b.t += p.x; buckets.set(k, b); }
+  for (const p of raw) { const k = hourKey(p.x); const b = buckets.get(k) || { s: 0, n: 0, t: 0 }; b.s += p.y; b.n++; b.t += p.x; buckets.set(k, b); }
   const avg = [...buckets.values()].map((b) => ({ x: b.t / b.n, y: b.s / b.n }));
   const card = css("--card"), accent2 = css("--accent-2");
   const cfg = {
     type: "line",
     data: { datasets: [{
-      label: "매매기준율", data: pts, borderColor: accent, borderWidth: 3, tension: 0, fill: false, order: 1,
+      label: "매매기준율", data: pts, borderColor: accent, borderWidth: 3, tension: 0, borderJoinStyle: "round", borderCapStyle: "round", fill: false, order: 1,
       pointRadius: marker.map((m) => (m ? 5 : 0)), pointHoverRadius: 6,
       pointBackgroundColor: card, pointBorderColor: accent, pointBorderWidth: 2,
     }, {
-      label: "시간별 평균", data: avg, borderColor: accent2, borderWidth: 1.5, tension: 0, fill: false, order: 2,
+      label: "시간별 평균", data: avg, borderColor: accent2, borderWidth: 1.5, tension: 0, borderJoinStyle: "round", fill: false, order: 2,
       pointRadius: 3, pointBackgroundColor: accent2, pointBorderWidth: 0,
     }] },
     options: {
