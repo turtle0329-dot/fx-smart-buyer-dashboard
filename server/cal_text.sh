@@ -22,6 +22,11 @@ for h in hits[:2]:
   echo
 }
 
+if [ "$YEAR" = "bok" ]; then  # 한국은행 2027 결정회의 공식 보도자료(영문)
+  show "한국은행 2027" "https://www.bok.or.kr/eng/bbs/E0000634/view.do?nttId=11066076&menuNo=400423&relate=Y&depth=400423&programType=newsDataEng" "2027"
+  exit 0
+fi
+
 if [ "$YEAR" = "missing" ]; then  # 빠진 날짜만: 2026년 12월 FOMC, 2027년 12월 일본은행
   near() {  # $1 이름, $2 주소, $3 기준 글자, $4 그 뒤에서 찾을 글자
     echo "===== $1"
