@@ -31,7 +31,7 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from fxbuyer import autorecord, config, extras, freeview, intraday, ledger, naver, planner, telegram
+from fxbuyer import autorecord, config, extras, freeview, intraday, ledger, naver, planner, telegram, vision
 from server import plan_page
 
 POLL_SEC = int(os.environ.get("FX_POLL_SEC", "15"))
@@ -287,25 +287,37 @@ def hook_url() -> str:
     return f"{base}/hook/toss?t={hook_token()}" if base.startswith("https://") and PASSWORD else ""
 
 
+SRC = {"알림": "토스 알림", "캡처": "토스 캡처", "입력": "보내주신 메시지"}
+SRC_BY = {"알림": "토스 알림으로", "캡처": "토스 캡처로", "입력": "보내주신 메시지로"}
+
+
 def handle_hook(text: str) -> str:
-    """토스 알림 글자 → 자동 기록. 결과를 텔레그램으로 알리고 짧은 상태 문자열을 돌려준다."""
+    """토스 알림 글자(MacroDroid) → 자동 기록."""
     text = " ".join((text or "").split())[:500]
     if not text or "테스트" in text or text in ("[notification_title] [notification]", "[notification]"):
         telegram.send("✅ 자동 기록 연결 확인: 폰(MacroDroid) → 서버 전송이 잘 돼요.")
         return "test"
+    return record_text(text, "알림")
+
+
+def record_text(text: str, source: str) -> str:
+    """토스 문구(알림·캡처 글자·직접 입력) → 해석 → 기록 + 텔레그램 확인([되돌리기]). 상태 문자열을 돌려준다."""
+    text = " ".join((text or "").split())[:800]
     r = autorecord.parse(text)
     if r["kind"] == "ignore":
+        if source != "알림":
+            telegram.send(f"{SRC[source]}에서 환전 내용을 찾지 못했어요. 토스의 '○○ JPY 샀어요' 화면이 맞는지 확인해 주세요.")
         return "ignored"
     if r["kind"] == "sell":
-        telegram.send("토스에서 외화를 원화로 바꾼 알림이에요. 남은 엔화가 바뀌었으면 '남은엔화 0'처럼 알려주세요.")
+        telegram.send("외화를 원화로 바꾼 내용이에요. 남은 엔화가 바뀌었으면 '남은엔화 0'처럼 알려주세요.")
         return "sell"
     if r["kind"] == "partial":
         rate = _current().get(r["currency"])
         if rate:
             r.update(kind="buy", krw=round(r["foreign"] * rate), rate=rate, estimated=True)
     if r["kind"] != "buy":
-        telegram.send(f"토스 환전 알림을 받았는데 금액을 못 읽었어요.\n「{text[:200]}」\n"
-                      "직접 기록: 기록 JPY 30000 895  (이 문구를 Claude에게 보내주시면 읽게 고칠게요)")
+        telegram.send(f"{SRC[source]}에서 금액을 못 읽었어요.\n「{text[:200]}」\n"
+                      "직접 기록: '30000엔 샀어' 처럼 보내주세요 (이 문구를 Claude에게 보내주시면 읽게 고칠게요)")
         return "unknown"
     cfg = _cfg()
     if not cfg:
@@ -313,7 +325,7 @@ def handle_hook(text: str) -> str:
     today = dt.datetime.now(KST).date()
     key = hashlib.sha256(text.encode()).hexdigest()[:16]
 
-    def seen(st):  # 같은 알림이 30분 안에 다시 오면 무시
+    def seen(st):  # 같은 내용이 30분 안에 다시 오면 무시
         now = time.time()
         lst = [x for x in st.get("hook_seen", []) if now - x[1] < 1800]
         dup = any(x[0] == key for x in lst)
@@ -321,22 +333,44 @@ def handle_hook(text: str) -> str:
         return dup
 
     if _mutate_state(seen):
+        if source != "알림":
+            telegram.send("방금 같은 내용으로 이미 기록했어요.")
         return "duplicate"
     cur, foreign = r["currency"], r["foreign"]
     if any(p.date == today and p.currency == cur and abs(p.foreign_amount - foreign) <= foreign * 0.005
            for p in ledger.load_purchases()):
-        telegram.send(f"토스 환전 {foreign:,g} {cur}는 이미 기록돼 있어요 (버튼으로 기록하신 것 같아요).")
+        telegram.send(f"오늘 {foreign:,g} {cur} 환전은 이미 기록돼 있어요. 따로 또 샀다면 금액을 바꿔 '기록 {cur} 금액 환율'로 보내주세요.")
         return "already"
     with _plan_lock:
         msg = planner.record(cfg, cur, foreign, r["rate"])
-    note = "\n(환율은 알림에 없어서 지금 고시 환율로 계산했어요)" if r.get("estimated") else ""
+    note = "\n(환율 정보가 없어서 지금 고시 환율로 계산했어요)" if r.get("estimated") else ""
     _plan_wake.set()
     try:  # 기록은 끝났으니 알림 실패는 기록 결과에 영향 없음
-        telegram.send_button(f"🤖 토스 환전을 자동 기록했어요\n{msg}{note}", "되돌리기",
+        telegram.send_button(f"🤖 {SRC_BY[source]} 환전을 기록했어요\n{msg}{note}", "되돌리기",
                              f"undo:{cur}:{foreign:g}:{r['rate']:.6f}:{today.isoformat()}")
     except Exception as e:  # noqa: BLE001
-        print(f"[hook] 텔레그램 알림 실패: {e}", flush=True)
+        print(f"[record] 텔레그램 알림 실패: {e}", flush=True)
     return "recorded"
+
+
+def handle_photo(file_id: str, caption: str = "") -> str:
+    """텔레그램으로 받은 토스 완료 화면 캡처 → Gemini로 글자 읽기 → 기록."""
+    key = os.environ.get("GEMINI_API_KEY", "").strip()
+    if not key:
+        telegram.send("캡처를 읽으려면 Gemini 키(GEMINI_API_KEY)가 필요해요. 대신 '30000엔 샀어'처럼 보내주세요.")
+        return "no-key"
+    try:
+        data, mime = telegram.download_file(file_id)
+        cfg = _cfg()
+        text = vision.read_text(data, mime, key, cfg.briefing_model if cfg else None)
+    except Exception as e:  # noqa: BLE001
+        print(f"[photo] 읽기 실패: {e}", flush=True)
+        telegram.send("캡처를 읽지 못했어요 (Gemini 한도 초과이거나 일시 오류). 잠시 후 다시 보내거나 '30000엔 샀어'처럼 보내주세요.")
+        return "error"
+    return record_text(f"{caption} {text}", "캡처")
+
+
+BOUGHT_WORDS = ("샀", "환전했", "환전 했", "구매했", "바꿨")
 
 
 def _undo(data: str) -> str:
@@ -479,6 +513,10 @@ def telegram_loop() -> None:
                     telegram.send(_report_cmd(text))
                 elif cmd == "/leftover":
                     telegram.send(_leftover_cmd(text))
+                elif ev["kind"] == "photo":
+                    handle_photo(ev["file_id"], ev.get("caption", ""))
+                elif not text.startswith("/") and any(w in text for w in BOUGHT_WORDS):
+                    record_text(text, "입력")  # '30000엔 샀어', '100달러 샀어요 139500원'
                 elif not text.startswith("/"):
                     amt = extras.parse_amount(text)
                     telegram.send(extras.calc_text(*amt, _current(), _avg_rates()) if amt else

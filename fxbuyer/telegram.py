@@ -85,12 +85,30 @@ def poll_updates(offset: int | None, timeout: int = 25) -> tuple[list[dict], int
         offset = u["update_id"] + 1
         msg = u.get("message") or {}
         cq = u.get("callback_query") or {}
-        if str(msg.get("chat", {}).get("id")) == chat_id and msg.get("text"):
+        mine = str(msg.get("chat", {}).get("id")) == chat_id
+        doc = msg.get("document") or {}
+        if mine and msg.get("text"):
             events.append({"kind": "text", "text": msg["text"].strip()})
+        elif mine and msg.get("photo"):  # 캡처 (가장 큰 크기)
+            events.append({"kind": "photo", "file_id": msg["photo"][-1]["file_id"], "caption": msg.get("caption", "")})
+        elif mine and str(doc.get("mime_type", "")).startswith("image/"):  # '파일로 보내기'한 이미지
+            events.append({"kind": "photo", "file_id": doc["file_id"], "caption": msg.get("caption", "")})
         elif cq and str((cq.get("message") or {}).get("chat", {}).get("id")) == chat_id:
             events.append({"kind": "button", "id": cq["id"], "data": cq.get("data", ""),
                            "message_id": cq["message"]["message_id"], "text": cq["message"].get("text", "")})
     return events, offset
+
+
+def download_file(file_id: str, max_bytes: int = 8_000_000) -> tuple[bytes, str]:
+    """텔레그램에 올라온 파일 → (내용, mime)."""
+    info = _call("getFile", file_id=file_id)
+    if info.get("file_size", 0) > max_bytes:
+        raise ValueError("파일이 너무 커요")
+    path = info["file_path"]
+    r = requests.get(f"https://api.telegram.org/file/bot{os.environ['TELEGRAM_BOT_TOKEN']}/{path}", timeout=30)
+    r.raise_for_status()
+    mime = "image/png" if path.lower().endswith(".png") else "image/jpeg"
+    return r.content[:max_bytes], mime
 
 
 def answer_button(callback_id: str, message_id: int, old_text: str, result: str) -> None:

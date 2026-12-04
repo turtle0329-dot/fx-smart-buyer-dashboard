@@ -27,7 +27,7 @@ def test_records_toss_screen_and_undo(env):
     ps = ledger.load_purchases()
     assert len(ps) == 1 and ps[0].goal == "일본여행" and ps[0].foreign_amount == 12 and round(ps[0].krw) == 98
     kind, text, data = env[-1]
-    assert kind == "button" and "자동 기록" in text and data.startswith("undo:JPY:12:")
+    assert kind == "button" and text.startswith("🤖 토스 알림으로 환전을 기록했어요") and data.startswith("undo:JPY:12:")
     assert L.handle_hook("12 JPY 샀어요 환전 금액 98원 → 12 JPY 적용 환율 819.97원") == "duplicate"
     assert "지웠어요" in L._undo(data) and ledger.load_purchases() == []
 
@@ -51,3 +51,18 @@ def test_hook_token(monkeypatch):
     assert len(t1) == 24 and L.hook_token() != t1
     monkeypatch.setattr(L, "PASSWORD", "")
     assert L.hook_token() == ""
+
+
+def test_typed_and_photo(env, monkeypatch):
+    assert L.record_text("30000엔 샀어", "입력") == "recorded"
+    assert "보내주신 메시지로" in env[-1][1] and "지금 고시 환율" in env[-1][1]
+    monkeypatch.setenv("GEMINI_API_KEY", "k")
+    monkeypatch.setattr(L.telegram, "download_file", lambda fid: (b"img", "image/jpeg"))
+    monkeypatch.setattr(L.vision, "read_text", lambda data, mime, key, model=None:
+                        "12 JPY\n샀어요\n환전 수수료 평생 무료\n환전 금액 98원 → 12 JPY\n적용 환율 819.97원")
+    assert L.handle_photo("f1") == "recorded"
+    assert env[-1][1].startswith("🤖 토스 캡처로 환전을 기록했어요")
+    monkeypatch.setattr(L.vision, "read_text", lambda *a, **k: "오늘의 혜택")
+    assert L.handle_photo("f2") == "ignored" and "찾지 못했어요" in env[-1][1]
+    monkeypatch.delenv("GEMINI_API_KEY")
+    assert L.handle_photo("f3") == "no-key"

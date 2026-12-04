@@ -409,10 +409,15 @@ def _auto_card(x: dict) -> str:
                'function(){prompt("길게 눌러 복사하세요",v);});};})();</script>')
     else:
         box = '<div class="small">서버 주소 설정이 없어요. SSH에서 update.sh를 한 번 실행해 주세요.</div>'
-    return f"""<section class="card" id="autorec"><p class="card-title">🔗 토스 환전 자동 기록 (안드로이드)</p>
-      <p class="card-sub">토스에서 환전하면 오는 알림을 폰이 읽어 자동으로 기록해요. 이 주소는 비밀번호처럼 남에게 알려주지 마세요.</p>
+    return f"""<section class="card" id="autorec"><p class="card-title">📝 환전 기록하는 법</p>
+      <ol class="small" style="line-height:1.8;padding-left:18px;margin:0 0 12px">
+        <li><b>캡처 보내기</b>: 토스 '○○ JPY 샀어요' 화면을 캡처 → 공유 → 텔레그램 봇 (금액·환율 자동으로 읽어요)</li>
+        <li><b>짧게 입력</b>: 텔레그램에 <b>30000엔 샀어</b> 또는 <b>100달러 샀어</b></li>
+        <li><b>버튼</b>: 환전 알림의 [✅ 환전했어요]</li>
+      </ol>
+      <p class="card-sub" style="margin-top:4px">완전 자동(선택, 안드로이드 MacroDroid): 토스 알림을 폰이 읽어 이 주소로 보내요. 이 주소는 비밀번호처럼 남에게 알려주지 마세요.</p>
       {box}
-      <details style="margin-top:12px"><summary class="small" style="cursor:pointer">MacroDroid 설정 방법 보기</summary>
+      <details style="margin-top:12px"><summary class="small" style="cursor:pointer">MacroDroid 설정 방법 보기 (선택)</summary>
       <ol class="small" style="line-height:1.8;padding-left:18px;margin:8px 0 0">
         <li>플레이스토어에서 <b>MacroDroid</b> 설치 → 매크로 추가</li>
         <li>트리거: <b>알림 → 알림 수신</b> → 앱 <b>토스</b> 선택 (알림 접근 권한 허용)</li>

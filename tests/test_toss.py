@@ -31,3 +31,46 @@ def test_send_button_adds_link_row(monkeypatch):
     assert rows[0][0]["url"].startswith("https://") and rows[1][0]["callback_data"] == "buy:0:1:2"
     telegram.send_button("hi", "✅ 기록", "buy:0:1:2", ("x", "javascript:alert(1)"))
     assert len(sent[1]["reply_markup"]["inline_keyboard"]) == 1
+
+
+def test_poll_updates_photo(monkeypatch):
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "t")
+    monkeypatch.setenv("TELEGRAM_CHAT_ID", "7")
+
+    class R:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"result": [
+                {"update_id": 1, "message": {"chat": {"id": 7}, "photo": [{"file_id": "small"}, {"file_id": "big"}], "caption": "엔화"}},
+                {"update_id": 2, "message": {"chat": {"id": 7}, "document": {"file_id": "doc", "mime_type": "image/png"}}},
+                {"update_id": 3, "message": {"chat": {"id": 999}, "photo": [{"file_id": "stranger"}]}},
+            ]}
+
+    monkeypatch.setattr(telegram.requests, "post", lambda *a, **k: R())
+    events, off = telegram.poll_updates(None)
+    assert off == 4
+    assert events == [{"kind": "photo", "file_id": "big", "caption": "엔화"},
+                      {"kind": "photo", "file_id": "doc", "caption": ""}]  # 다른 사람 사진은 무시
+
+
+def test_vision_request(monkeypatch):
+    from fxbuyer import vision
+    seen = {}
+
+    class R:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"candidates": [{"content": {"parts": [{"text": "12 JPY\n샀어요"}]}}]}
+
+    def post(url, **kw):
+        seen.update(url=url, **kw)
+        return R()
+
+    monkeypatch.setattr(vision.requests, "post", post)
+    assert vision.read_text(b"\x89PNG", "image/png", "k", "m1") == "12 JPY\n샀어요"
+    part = seen["json"]["contents"][0]["parts"][0]["inline_data"]
+    assert part["mime_type"] == "image/png" and part["data"] == "iVBORw==" and "models/m1:" in seen["url"]
