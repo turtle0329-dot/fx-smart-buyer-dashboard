@@ -37,6 +37,7 @@ from fxbuyer import autorecord, config, extras, freeview, gemini, intraday, ledg
 from server import plan_page
 
 POLL_SEC = int(os.environ.get("FX_POLL_SEC", "15"))
+IDLE_POLL_SEC = 60  # 환율이 거의 안 움직이는 시간(평일 02~08시·주말)엔 1분마다만 확인 (서버·네이버 부담 줄이기)
 DAILY_REFRESH_SEC = 3600
 CURRENCIES = ["USD", "JPY"]
 HOST = os.environ.get("FX_HOST", "127.0.0.1")
@@ -720,6 +721,13 @@ def handle_text(raw: str, out=_tg, brief: bool = False) -> None:
                 link=("토스 열기", base + "/go/toss"))
         else:
             out("서버 주소(FX_PUBLIC_URL)가 없어요. update.sh를 한 번 실행해 주세요.")
+    elif cmd == "/pushtest":
+        if not webpush.has_subs():
+            out("알림 받는 기기가 없어요. 알림 탭에서 '이 기기에서 알림 받기'를 먼저 눌러주세요.")
+        else:
+            out("30초 뒤에 테스트 알림을 보낼게요. 지금 화면을 끄거나 다른 앱으로 가서 기다려 보세요.")
+            threading.Timer(30, lambda: webpush.send(webpush.message(
+                "알림 테스트 (30초 뒤)\n화면을 안 보고 있어도 잘 와요.", tag="pushtest"))).start()
     elif cmd == "/rate":
         out(policyrate.rate_text(policy_rates()))
     elif cmd == "/schedule":
@@ -807,7 +815,7 @@ def macro_loop() -> None:
             print(f"[macro] 실패: {e}", flush=True)
         check_policy()
         check_policy_follow()
-        time.sleep(MACRO_SEC)
+        time.sleep(MACRO_SEC * 5 if fx_weekend() else MACRO_SEC)  # 주말엔 10분마다
 
 
 def policy_rates(max_age: float = POLICY_SEC) -> dict:
@@ -876,6 +884,30 @@ def check_policy_follow() -> None:
         print(f"[policy] 반응 알림 실패: {e}", flush=True)
 
 
+def market_quiet(now: dt.datetime | None = None) -> bool:
+    """원화 환율이 멈춰 있는 시간: 평일 02~08시, 토요일 02시 ~ 월요일 08시 (한국시간)."""
+    now = now or dt.datetime.now(KST)
+    wd, h = now.weekday(), now.hour
+    if wd == 5:
+        return h >= 2
+    if wd == 6:
+        return True
+    if wd == 0 and h < 8:
+        return True
+    return 2 <= h < 8
+
+
+def fx_weekend(now: dt.datetime | None = None) -> bool:
+    """해외 환율(엔/달러 등)이 쉬는 시간: 토요일 07시 ~ 월요일 06시 (한국시간)."""
+    now = now or dt.datetime.now(KST)
+    wd, h = now.weekday(), now.hour
+    return (wd == 5 and h >= 7) or wd == 6 or (wd == 0 and h < 6)
+
+
+def poll_every() -> float:
+    return IDLE_POLL_SEC if market_quiet() else POLL_SEC
+
+
 def poll_loop() -> None:
     daily, daily_at = {}, 0.0
     while True:
@@ -916,7 +948,7 @@ def poll_loop() -> None:
             with _lock:
                 _state.update(ok=False, last_error=str(e), last_poll=int(started))
             print(f"[poll] 실패: {e}", flush=True)
-        time.sleep(max(1.0, POLL_SEC - (time.time() - started)))
+        time.sleep(max(1.0, poll_every() - (time.time() - started)))
 
 
 APP_POSTS = ("/plan/say", "/plan/capture", "/plan/act", "/plan/push/sub", "/plan/push/unsub", "/plan/push/test")
@@ -930,10 +962,10 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Access-Control-Allow-Origin", origin or "*")
             self.send_header("Vary", "Origin")
 
-    def _send(self, code: int, body: bytes, ctype="application/json; charset=utf-8"):
+    def _send(self, code: int, body: bytes, ctype="application/json; charset=utf-8", cache: str | None = None):
         self.send_response(code)
         self.send_header("Content-Type", ctype)
-        self.send_header("Cache-Control", "no-store")
+        self.send_header("Cache-Control", cache or "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("Referrer-Policy", "same-origin")
@@ -1246,7 +1278,8 @@ class Handler(BaseHTTPRequestHandler):
         ctype = mimetypes.guess_type(f.name)[0] or "application/octet-stream"
         if ctype.startswith("text/") or ctype.endswith("javascript"):
             ctype += "; charset=utf-8"
-        self._send(200, f.read_bytes(), ctype)
+        cache = "public, max-age=2592000, immutable" if rel.startswith("icons/") else None  # 아이콘은 폰에 30일 보관
+        self._send(200, f.read_bytes(), ctype, cache)
 
     def log_message(self, *args):  # 접속 로그는 생략
         pass

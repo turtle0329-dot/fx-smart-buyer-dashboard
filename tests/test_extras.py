@@ -185,3 +185,21 @@ def test_plain():
     assert plain("알림의 [✅ 환전했어요] 버튼") == "알림의 [환전했어요] 버튼"
     assert plain("✈️ D-3 2/10 일본여행 출발") == "D-3 2/10 일본여행 출발"
     assert plain("1,000원 → 900원 · ① ② ≈ ■") == "1,000원 → 900원 · ① ② ≈ ■"   # 기호는 그대로
+
+
+def test_pushtest_alias():
+    from fxbuyer import extras
+    assert extras.normalize_command("알림테스트") == "/pushtest"
+    assert extras.normalize_command("알림 테스트") == "/pushtest"
+    assert extras.normalize_command("알림 JPY 900") == "/alert JPY 900"
+
+
+def test_market_quiet():
+    import datetime as dt
+    from server import live_server as L
+    k = L.KST
+    assert L.market_quiet(dt.datetime(2026, 12, 7, 3, 0, tzinfo=k))        # 월 03시
+    assert not L.market_quiet(dt.datetime(2026, 12, 7, 9, 0, tzinfo=k))    # 월 09시
+    assert not L.market_quiet(dt.datetime(2026, 12, 5, 1, 0, tzinfo=k))    # 토 01시 (금요일 밤 거래)
+    assert L.market_quiet(dt.datetime(2026, 12, 6, 15, 0, tzinfo=k))       # 일요일
+    assert L.fx_weekend(dt.datetime(2026, 12, 6, 15, 0, tzinfo=k)) and not L.fx_weekend(dt.datetime(2026, 12, 7, 7, 0, tzinfo=k))

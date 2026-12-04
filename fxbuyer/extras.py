@@ -47,6 +47,7 @@ ALIASES = {
     "백업": "/backup", "backup": "/backup",
     "일정": "/schedule", "schedule": "/schedule", "금리일정": "/schedule",
     "금리": "/rate", "기준금리": "/rate", "rate": "/rate",
+    "알림테스트": "/pushtest", "pushtest": "/pushtest",
     "수익": "/profit", "팔기": "/profit", "매도": "/profit", "profit": "/profit",
 }
 BOT_COMMANDS = [  # 텔레그램 입력창의 / 메뉴에 보이는 목록
@@ -58,6 +59,8 @@ BOT_COMMANDS = [  # 텔레그램 입력창의 / 메뉴에 보이는 목록
 
 def normalize_command(text: str) -> str:
     """'뉴스' → '/news', '알림 JPY 900' → '/alert JPY 900'. 명령이 아니면 그대로."""
+    if text.replace(" ", "") == "알림테스트":
+        return "/pushtest"
     parts = text.strip().split(maxsplit=1)
     if not parts or parts[0].startswith("/"):
         return text.strip()
