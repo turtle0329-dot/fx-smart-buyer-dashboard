@@ -56,14 +56,17 @@ def resolve_goal(cfg: Config, key: str) -> Goal | None:
     return None
 
 
-def record(cfg: Config, key: str, amount: float, rate: float, when: dt.date | None = None) -> str:
+def record(cfg: Config, key: str, amount: float, rate: float, when: dt.date | None = None,
+           krw: float | None = None) -> str:
+    """krw: 토스 화면에 나온 실제 원화 금액이 있으면 그대로 사용 (없으면 금액×환율)."""
     g = resolve_goal(cfg, key)
     if not g:
         return f"'{key}'에 해당하는 목표가 없습니다."
     if amount <= 0 or rate <= 0:
         return "금액과 환율은 0보다 커야 합니다."
     r = normalize_rate(g.currency, rate)
-    p = ledger.Purchase(when or today_kst(), g.name, g.currency, amount, r, amount * r)
+    paid = krw if krw and abs(krw - amount * r) <= max(2.0, amount * r * 0.01) else amount * r
+    p = ledger.Purchase(when or today_kst(), g.name, g.currency, amount, r, paid)
     ledger.add_purchase(p)
     return f"기록 완료: [{g.name}] {amount:,.2f} {g.currency} @ {fmt(g.currency, r)} = {p.krw:,.0f}원"
 

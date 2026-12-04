@@ -88,3 +88,13 @@ def test_stale_mark_without_record_is_not_duplicate(env):
     L._mutate_state(lambda st: st.__setitem__("hook_seen", [[key, time.time()]]))  # 예전 코드가 남긴 표시
     assert L.record_text(text, "캡처") == "recorded"
     assert L.record_text(text, "캡처") == "duplicate"
+
+
+def test_no_warning_when_rate_differs_and_uses_screen_krw(env):
+    L.planner.record(L._cfg(), "JPY", 12, 8.2061)  # 직접 입력 기록 (820.61원/100엔)
+    assert L.record_text("U+ 3:27 12 JPY 샀어요 환전 금액 98원 → 12 JPY 적용 환율 821.62원", "캡처") == "recorded"
+    assert "⚠️" not in env[-1][1]               # 환율이 다르니 다른 환전
+    assert "= 98원" in env[-1][1]                # 화면의 원화 금액 그대로
+    L.planner.record(L._cfg(), "JPY", 30, 8.2162)
+    assert L.record_text("U+ 3:40 30 JPY 샀어요 환전 금액 246원 → 30 JPY 적용 환율 821.62원", "캡처") == "recorded"
+    assert "⚠️" in env[-1][1]                    # 금액·환율 같음 → 겹쳤을 수 있다고 알림

@@ -328,8 +328,9 @@ def record_text(text: str, source: str) -> str:
     cur, foreign, clk = r["currency"], r["foreign"], r.get("clock")
     day = today.isoformat()
     # 오늘 같은 통화·금액 기록이 실제로 있는지 (없으면 '처리함' 표시가 남아 있어도 중복이 아님)
-    on_ledger = sum(1 for p in ledger.load_purchases()
-                    if p.date == today and p.currency == cur and abs(p.foreign_amount - foreign) <= foreign * 0.005)
+    same_today = [p for p in ledger.load_purchases()
+                  if p.date == today and p.currency == cur and abs(p.foreign_amount - foreign) <= foreign * 0.005]
+    on_ledger = len(same_today)
 
     def seen(st):
         """중복 판단: ① 완전히 같은 내용이 30분 안에 다시 옴  ② 캡처 시각까지 같은 같은 금액 기록.
@@ -349,10 +350,12 @@ def record_text(text: str, source: str) -> str:
         if source != "알림":
             telegram.send(f"같은 캡처(같은 시각{' ' + clk if clk else ''})로 이미 기록했어요.")
         return "duplicate"
-    # 오늘 같은 금액 기록이 있는데 그게 자동 기록(다른 시각)이 아니면 버튼·직접 기록과 겹쳤을 수 있음 → 기록은 하고 알림
-    warn = on_ledger > same_auto
+    # 같은 금액·거의 같은 환율(±0.05%)인 기록이 자동 기록 말고 또 있으면 버튼·직접 기록과 겹쳤을 수 있음 → 기록은 하고 알림
+    # (환율이 다르면 다른 시각의 다른 환전이 분명하므로 알리지 않음. 환율을 모르는 경우는 금액만으로 판단)
+    near = [p for p in same_today if r.get("estimated") or abs(p.rate - r["rate"]) <= r["rate"] * 0.0005]
+    warn = len(near) > same_auto
     with _plan_lock:
-        msg = planner.record(cfg, cur, foreign, r["rate"])
+        msg = planner.record(cfg, cur, foreign, r["rate"], krw=None if r.get("estimated") else r.get("krw"))
     note = "\n(환율 정보가 없어서 지금 고시 환율로 계산했어요)" if r.get("estimated") else ""
     if clk and source == "캡처":
         note += f"\n캡처 시각 {clk}"
