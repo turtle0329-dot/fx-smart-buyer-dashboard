@@ -697,6 +697,10 @@ def handle_text(raw: str, out=_tg, brief: bool = False) -> None:
                 link=("토스 열기", base + "/go/toss"))
         else:
             out("서버 주소(FX_PUBLIC_URL)가 없어요. update.sh를 한 번 실행해 주세요.")
+    elif cmd == "/schedule":
+        cfg = _cfg()
+        out(planner.schedule_text(freeview.load_calendar(), dt.datetime.now(KST).date(), cfg.goals if cfg else None),
+            link=("정세 탭에서 보기", "/plan#world") if brief else None)
     elif cmd == "/report":
         out(_report_cmd(text))
     elif cmd == "/leftover":

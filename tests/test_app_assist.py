@@ -178,13 +178,32 @@ def test_backup_download(server):
 def test_news_brief_three_lines(env, monkeypatch):
     plan = {"briefing": {"text": "💵 달러: FOMC 전이라 나눠 사는 게 좋아요. 이번 주는 변동이 클 수 있어서 한 번에 몰아 사지 마세요.\n💴 엔화: 낮은 편", "source": "gemini"},
             "outlooks": {"USD": {"summary": "달러 강세 흐름"}, "JPY": {"summary": "엔화 약세 흐름"}},
-            "world": {"events": [{"days": 3, "date": "2026-12-10", "name": "미국 FOMC", "currencies": ["USD"], "note": "", "bank": "FED"}]}}
+            "world": {"events": [{"days": 3, "date": "2026-12-10", "name": "미국 FOMC", "currencies": ["USD"], "note": "", "bank": "FED"}],
+                      "headlines": {"JPY": {"items": [{"title": "日銀、追加利上げを議論"}]}}}}
     lines = L.planner.news_brief(plan).splitlines()
     assert len(lines) == 3 and lines[0].startswith("💵") and lines[0].endswith("…") and len(lines[0]) <= 60
-    assert lines[1] == "💴 엔화: 낮은 편" and "12/10 미국 FOMC" in lines[2]
+    assert lines[1] == "💴 엔화: 낮은 편" and lines[2] == "📰 日銀、追加利上げを議論"
+    assert "FOMC" not in "\n".join(lines[1:])  # 금리 일정은 '일정'으로
     plan2 = dict(plan, briefing=None, world={"events": []})
-    assert L.planner.news_brief(plan2).splitlines() == ["💵 달러 강세 흐름", "💴 엔화 약세 흐름", "📅 2주 안 큰 금리 발표 없음"]
+    assert L.planner.news_brief(plan2).splitlines() == ["💵 달러 강세 흐름", "💴 엔화 약세 흐름"]
     monkeypatch.setitem(L._state, "plan", plan)
     out = L.Collect()
     L.handle_text("뉴스", out, brief=True)
     assert out.items[0]["text"].count("\n") == 2 and out.items[0]["link"]["url"] == "/plan#world"
+
+
+def test_schedule(env, monkeypatch):
+    today = dt.date(2026, 12, 4)
+    ev = [{"date": dt.date(2026, 12, 10), "bank": "FOMC", "note": "점도표"},
+          {"date": dt.date(2026, 12, 19), "bank": "BOJ", "note": ""},
+          {"date": dt.date(2026, 11, 1), "bank": "BOK", "note": ""},      # 지난 일정
+          {"date": dt.date(2027, 6, 1), "bank": "BOK", "note": ""}]       # 60일 넘음
+    t = L.planner.schedule_text(ev, today, L._cfg().goals).splitlines()
+    assert t[0] == "📅 다가오는 일정"
+    assert t[1] == "D-6 12/10 미국 FOMC 금리 결정 · 점도표" and t[2] == "D-15 12/19 일본은행 금리 결정"
+    assert t[3].startswith("✈️ D-59 2/1 일본여행 출발") and "전날 18시" in t[4]
+    assert "없어요" in L.planner.schedule_text([], today)
+    monkeypatch.setattr(L.freeview, "load_calendar", lambda: ev)
+    out = L.Collect()
+    L.handle_text("일정", out, brief=True)
+    assert "다가오는 일정" in out.items[0]["text"] and out.items[0]["link"]["url"] == "/plan#world"

@@ -28,6 +28,7 @@ HELP = """사용법 (앞에 / 없이 '뉴스', '계획', '리포트', '알림', 
 /alert JPY 900 — 100엔이 900원 이하가 되면 알림 (/alert 목록, /alert del 1 삭제)
 /report — 이번 달 환전 리포트 (/report 2026-11 지난달)
 /news — 국제 정세: 시장 지표·금리 일정·환율 뉴스
+/schedule — 일정: 다가오는 금리 결정·여행 출발일 ('일정'만 보내도 돼요)
 /leftover 30000 — 여행 후 남은 엔화: 보관할지 되팔지 (/leftover 0 다 씀)
 3500엔 · $25 · 5만원 — 그냥 보내면 환율 계산
 토스 — 토스 앱 열기 버튼
@@ -272,10 +273,30 @@ def news_brief(plan: dict, width: int = 60) -> str:
             o = (plan.get("outlooks") or {}).get(c) or {}
             line = f"{emoji} {o.get('summary', '').split('.')[0] or '정보를 모으는 중'}"
         lines.append(line if len(line) <= width else line[:width - 1].rstrip() + "…")
-    ev = (w.get("events") or [])[:1]
-    lines.append(f"📅 {freeview.dday(ev[0]['days'])} {ev[0]['date'][5:].replace('-', '/')} {ev[0]['name']}" if ev
-                 else "📅 2주 안 큰 금리 발표 없음")
+    heads = w.get("headlines") or {}
+    top = next((i["title"] for c in ("JPY", "USD") for i in (heads.get(c) or {}).get("items", [])[:1]), "")
+    if top:  # 금리 일정은 '일정'에서 따로 보여줌
+        line = f"📰 {top}"
+        lines.append(line if len(line) <= width else line[:width - 1].rstrip() + "…")
     return "\n".join(lines)
+
+
+def schedule_text(events: list[dict], today: dt.date, goals: list | None = None, days: int = 60) -> str:
+    """'일정': 다가오는 금리 결정(60일) + 여행 출발일."""
+    rows = [(e["date"], f"{freeview.dday((e['date'] - today).days)} {e['date'].month}/{e['date'].day} "
+                        f"{freeview.BANKS[e['bank']][0]}" + (f" · {e['note']}" if e.get("note") else ""))
+            for e in events if 0 <= (e["date"] - today).days <= days]
+    for g in goals or []:
+        dl = getattr(g, "deadline", None)
+        if dl and 0 <= (dl - today).days <= 365:
+            rows.append((dl, f"✈️ {freeview.dday((dl - today).days)} {dl.month}/{dl.day} {g.name} 출발"))
+    rows.sort(key=lambda r: r[0])
+    if not rows:
+        return f"📅 {days}일 안에 예정된 금리 결정이 없어요."
+    out = ["📅 다가오는 일정"] + [r[1] for r in rows[:7]]
+    if any(not r[1].startswith("✈️") for r in rows):
+        out.append("금리 결정 전날 18시에 알림으로 알려요. 발표 전후엔 나눠서 환전하세요.")
+    return "\n".join(out)
 
 
 def buy_prompts(plan: dict, currency: str, price: float, reason: str) -> list[tuple[str, str]]:
