@@ -596,7 +596,9 @@ ASSIST_JS = r"""(function(){
   function bubble(m,store){
     var b=el("div","bub "+(m.me?"me":"bot")+(m.wait?" wait":""),m.text);
     if(m.button||m.link){var a=el("div","acts");
-      if(m.link){var l=el("a","",m.link.label);l.href=m.link.url;if(/^https?:/.test(m.link.url))l.target="_blank";if(m.link.url.indexOf("/plan/backup")===0)l.setAttribute("download","");a.appendChild(l);}
+      if(m.link){var l=el("a","",m.link.label);l.href=m.link.url;if(/^https?:/.test(m.link.url))l.target="_blank";if(m.link.url.indexOf("/plan/backup")===0)l.setAttribute("download","");
+        var hm=/^\/plan#(\w+)$/.exec(m.link.url);if(hm)l.onclick=function(e){var t=document.querySelector('.tabbar a[data-tab="'+hm[1]+'"]');
+          openBox(false);if(t&&getComputedStyle(t.parentNode).display!=="none"){e.preventDefault();t.click();}};a.appendChild(l);}
       if(m.button&&!m.done){var k=el("button","",m.button.label);k.type="button";k.onclick=function(){act(m,k);};a.appendChild(k);}
       b.appendChild(a);}
     chat.appendChild(b);chat.scrollTop=chat.scrollHeight;

@@ -654,8 +654,8 @@ def _alert_cmd(st: dict, text: str) -> str:
     return reply
 
 
-def handle_text(raw: str, out=_tg) -> None:
-    """명령·기록·계산 메시지 처리 (텔레그램 채팅과 앱 도우미 공통)."""
+def handle_text(raw: str, out=_tg, brief: bool = False) -> None:
+    """명령·기록·계산 메시지 처리 (텔레그램 채팅과 앱 도우미 공통). brief: 앱 도우미용 짧은 답."""
     text = extras.normalize_command(raw or "")
     cmd = text.split()[0].split("@")[0].lower() if text.split() else ""
     if cmd in ("/start", "/help"):
@@ -676,6 +676,15 @@ def handle_text(raw: str, out=_tg) -> None:
         reply = _mutate_state(lambda st: _alert_cmd(st, text))
         out(reply)
     elif cmd == "/news":
+        if brief:  # 앱: 기다리지 않게 직전 계획으로 3줄
+            with _lock:
+                plan = _state["plan"]
+            plan = plan or refresh_plan()
+            if plan and plan.get("world"):
+                out(planner.news_brief(plan), link=("자세히 보기", "/plan#world"))
+            else:
+                out("아직 정세 정보를 모으는 중이에요. 잠시 후 다시 눌러 주세요.")
+            return
         plan = refresh_plan()
         out(planner.news_text(plan) if plan else "예산 설정이 없거나 아직 환율을 못 받았습니다.")
     elif cmd == "/toss":
@@ -991,7 +1000,7 @@ class Handler(BaseHTTPRequestHandler):
             text = str(body.get("text", "")).strip()[:500]
             if text:
                 try:
-                    handle_text(text, out)
+                    handle_text(text, out, brief=True)
                 except Exception as e:  # noqa: BLE001
                     print(f"[app] 처리 실패: {e}", flush=True)
                     out(f"처리하지 못했어요: {type(e).__name__}")

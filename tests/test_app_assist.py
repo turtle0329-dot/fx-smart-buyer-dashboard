@@ -173,3 +173,18 @@ def test_backup_download(server):
     code, h, b = server("/plan/backup")
     assert code == 200 and h["Content-Type"] == "application/zip" and b[:2] == b"PK"
     assert "attachment" in h["Content-Disposition"]
+
+
+def test_news_brief_three_lines(env, monkeypatch):
+    plan = {"briefing": {"text": "💵 달러: FOMC 전이라 나눠 사는 게 좋아요. 이번 주는 변동이 클 수 있어서 한 번에 몰아 사지 마세요.\n💴 엔화: 낮은 편", "source": "gemini"},
+            "outlooks": {"USD": {"summary": "달러 강세 흐름"}, "JPY": {"summary": "엔화 약세 흐름"}},
+            "world": {"events": [{"days": 3, "date": "2026-12-10", "name": "미국 FOMC", "currencies": ["USD"], "note": "", "bank": "FED"}]}}
+    lines = L.planner.news_brief(plan).splitlines()
+    assert len(lines) == 3 and lines[0].startswith("💵") and lines[0].endswith("…") and len(lines[0]) <= 60
+    assert lines[1] == "💴 엔화: 낮은 편" and "12/10 미국 FOMC" in lines[2]
+    plan2 = dict(plan, briefing=None, world={"events": []})
+    assert L.planner.news_brief(plan2).splitlines() == ["💵 달러 강세 흐름", "💴 엔화 약세 흐름", "📅 2주 안 큰 금리 발표 없음"]
+    monkeypatch.setitem(L._state, "plan", plan)
+    out = L.Collect()
+    L.handle_text("뉴스", out, brief=True)
+    assert out.items[0]["text"].count("\n") == 2 and out.items[0]["link"]["url"] == "/plan#world"

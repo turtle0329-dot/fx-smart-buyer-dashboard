@@ -261,6 +261,23 @@ def news_text(plan: dict) -> str:
     return "\n".join(lines)
 
 
+def news_brief(plan: dict, width: int = 60) -> str:
+    """앱 도우미용 뉴스 3줄: 달러 · 엔화 · 가까운 발표."""
+    w = plan.get("world") or {}
+    b = (plan.get("briefing") or {}).get("text") or ""
+    lines = []
+    for c, emoji in (("USD", "💵"), ("JPY", "💴")):
+        line = next((x.strip() for x in b.splitlines() if x.strip().startswith(emoji)), "")
+        if not line:
+            o = (plan.get("outlooks") or {}).get(c) or {}
+            line = f"{emoji} {o.get('summary', '').split('.')[0] or '정보를 모으는 중'}"
+        lines.append(line if len(line) <= width else line[:width - 1].rstrip() + "…")
+    ev = (w.get("events") or [])[:1]
+    lines.append(f"📅 {freeview.dday(ev[0]['days'])} {ev[0]['date'][5:].replace('-', '/')} {ev[0]['name']}" if ev
+                 else "📅 2주 안 큰 금리 발표 없음")
+    return "\n".join(lines)
+
+
 def buy_prompts(plan: dict, currency: str, price: float, reason: str) -> list[tuple[str, str]]:
     """해당 통화 목표 중 이번 주 살 금액이 남은 것 → (메시지, 버튼 콜백 데이터) 목록."""
     out = []
