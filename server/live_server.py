@@ -274,13 +274,27 @@ def page_extras(month: str | None) -> dict:
     }
 
 
+def _toss_link(cur: str, data: str) -> tuple[str, str] | None:
+    """텔레그램 '토스 열기' 버튼 (https 주소가 있어야 함: FX_PUBLIC_URL)."""
+    base = os.environ.get("FX_PUBLIC_URL", "").rstrip("/")
+    if not base.startswith("https://"):
+        return None
+    try:
+        _, _, foreign, price = data.split(":")
+        krw = round(float(foreign) * float(price))
+    except ValueError:
+        return None
+    q = urllib.parse.urlencode({"cur": cur, "f": foreign, "krw": krw})
+    return "📱 토스 열기", f"{base}/go/toss?{q}"
+
+
 def _send_prompts(cur: str, price: float, reason: str) -> int:
     plan = refresh_plan()
     if not plan:
         return 0
     n = 0
     for text, data in planner.buy_prompts(plan, cur, price, reason):
-        telegram.send_button(text, "✅ 환전했어요 (기록)", data)
+        telegram.send_button(text, "✅ 환전했어요 (기록)", data, _toss_link(cur, data))
         n += 1
     return n
 
@@ -375,6 +389,13 @@ def telegram_loop() -> None:
                 elif cmd == "/news":
                     plan = refresh_plan()
                     telegram.send(planner.news_text(plan) if plan else "예산 설정이 없거나 아직 환율을 못 받았습니다.")
+                elif cmd == "/toss":
+                    base = os.environ.get("FX_PUBLIC_URL", "").rstrip("/")
+                    if base.startswith("https://"):
+                        telegram.send_link("토스에서 환전하세요. 끝나면 '기록 USD 100 1385'처럼 보내거나 알림 버튼으로 기록돼요.",
+                                           "📱 토스 열기", base + "/go/toss")
+                    else:
+                        telegram.send("서버 주소(FX_PUBLIC_URL)가 없어요. update.sh를 한 번 실행해 주세요.")
                 elif cmd == "/report":
                     telegram.send(_report_cmd(text))
                 elif cmd == "/leftover":
@@ -613,6 +634,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, html.encode(), "text/html; charset=utf-8")
         if path in ("/fx.json", "/data/fx.json"):
             self._send(200, st["fx"])
+        elif path == "/go/toss":  # 토스 앱 열기 + 권장 금액 복사 (개인 기록 없음, 로그인 불필요)
+            q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            self._send(200, plan_page.toss_page(q.get("cur", [""])[0], q.get("f", [""])[0],
+                                                q.get("krw", [""])[0]).encode(), "text/html; charset=utf-8")
         elif path == "/rates":
             self._send(200, st["rates"])
         elif path == "/data/live.json":  # 서버에서 연 페이지는 같은 서버의 실시간 데이터를 사용

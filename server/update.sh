@@ -5,6 +5,11 @@ set -euo pipefail
 APP=/opt/fx-dashboard
 sudo git -C "$APP" pull -q
 sudo "$APP/.venv/bin/pip" install -q requests pyyaml feedparser anthropic
+# 예전 설치에 없는 설정 추가 (토스 열기 버튼용 공개 주소)
+if ! sudo grep -q '^FX_PUBLIC_URL=' /etc/fx-live.env; then
+  IP=$(curl -fsS https://api.ipify.org || curl -fsS https://ifconfig.me)
+  echo "FX_PUBLIC_URL=https://${IP//./-}.sslip.io" | sudo tee -a /etc/fx-live.env >/dev/null
+fi
 sudo systemctl restart fx-live
 sleep 5
 if systemctl is-active --quiet fx-live; then

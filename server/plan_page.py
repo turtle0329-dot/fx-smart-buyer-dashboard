@@ -95,6 +95,8 @@ button.ghost { background:transparent; color:var(--muted); border:1px solid var(
          padding:6px 12px; font-size:13px; border-radius:999px; }
 main { position:relative; }
 .tabbar { display:none; }
+.toss-btn { display:inline-block; margin-top:10px; background:#3182f6; color:#fff !important; font-weight:800;
+            font-size:14px; text-decoration:none; padding:9px 16px; border-radius:12px; }
 .curpick { display:none; }
 .install { display:none; align-items:center; gap:10px; background:var(--card); border:1px solid var(--line);
            border-radius:14px; padding:10px 12px; margin-bottom:14px; font-size:13px; }
@@ -178,9 +180,11 @@ def _goal_card(g: dict) -> str:
     budget, spent = g.get("budget_krw"), g.get("spent_krw") or 0
     frac = spent / budget if budget else 0
     if g["buy_krw"] and g["buy_krw"] >= 1000:
+        q = f'cur={cur}&f={g["buy_foreign"]:.2f}&krw={g["buy_krw"]:.0f}'
         action = (f'<div class="big">{g["buy_krw"]:,.0f}원</div>'
                   f'<div class="small">≈ {g["buy_foreign"]:,.0f} {cur} · 이번 주 남은 권장 금액<br>'
-                  f'오늘 최저가 신호가 오면 텔레그램으로 알려드려요</div>')
+                  f'오늘 최저가 신호가 오면 텔레그램으로 알려드려요</div>'
+                  f'<a class="toss-btn" href="/go/toss?{q}">📱 토스에서 환전하기</a>')
     elif g["buy_krw"] is not None:
         action = '<div class="big">0원</div><div class="small">이번 주 권장 금액을 모두 환전했어요</div>'
     else:
@@ -474,6 +478,41 @@ def _head(title: str) -> str:
             '<meta name="theme-color" content="#ffffff">'
             '<script>try{var t=localStorage.getItem("fx-theme2");if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>'
             f"<style>{CSS}</style></head><body><div class=band></div><main>")
+
+
+def toss_page(cur: str, foreign: str, krw: str) -> str:
+    """토스 앱을 열고, 권장 금액을 크게 보여주며 복사 버튼 제공. 값은 링크에 담긴 것만 사용."""
+    cur = cur if cur in ("USD", "JPY") else ""
+    try:
+        f = float(foreign)
+        k = int(float(krw))
+    except ValueError:
+        f, k = 0.0, 0
+    name = {"USD": "달러", "JPY": "엔화"}.get(cur, "외화")
+    amt = (f"{f:,.2f} USD" if cur == "USD" else f"{f:,.0f}엔") if f else ""
+    body = (f'<div class="login"><img src="/icons/icon-192.png" alt="">'
+            f'<h1 style="margin-top:14px">토스에서 {name} 환전</h1>')
+    if k:
+        body += (f'<div class="big" style="font-size:34px;margin-top:10px">{k:,}원</div>'
+                 f'<div class="small">≈ {escape(amt)} · 권장 금액</div>'
+                 f'<button class="ghost" id="copy" data-v="{k}" style="margin-top:10px">원화 금액 복사</button>')
+    body += ('<a class="toss-btn" id="open" style="display:block;margin-top:18px;padding:14px;font-size:17px" '
+             'href="supertoss://">📱 토스 앱 열기</a>'
+             '<div class="small" style="margin-top:12px">토스 → 외화통장 → 환전에서 금액을 입력하세요.<br>'
+             '환전 후 텔레그램 알림의 [✅ 환전했어요]를 누르면 기록돼요.</div>'
+             '<div class="small" style="margin-top:10px">앱이 안 열리면 <a href="https://toss.im">toss.im</a></div></div>')
+    js = """<script>(function(){
+  var a = document.getElementById("open");
+  if (/android/i.test(navigator.userAgent)) a.href = "intent://#Intent;scheme=supertoss;package=viva.republica.toss;end";
+  var c = document.getElementById("copy");
+  if (c) c.onclick = function(){
+    var v = c.getAttribute("data-v");
+    (navigator.clipboard ? navigator.clipboard.writeText(v) : Promise.reject()).then(function(){ c.textContent = "복사했어요 ✓"; },
+      function(){ prompt("금액을 길게 눌러 복사하세요", v); });
+  };
+  setTimeout(function(){ location.href = a.href; }, 400);  // 바로 열기 시도 (막히면 버튼을 누르면 돼요)
+})();</script>"""
+    return _head("토스 열기") + body + js + "</main></body></html>"
 
 
 def login_page(failed: bool) -> str:

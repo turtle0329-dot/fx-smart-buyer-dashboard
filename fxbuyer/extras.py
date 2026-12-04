@@ -40,11 +40,11 @@ ALIASES = {
     "리포트": "/report", "report": "/report", "보고서": "/report",
     "알림": "/alert", "알림목록": "/alert", "alert": "/alert",
     "도움말": "/help", "help": "/help", "사용법": "/help", "명령어": "/help", "?": "/help",
-    "남은엔화": "/leftover", "기록": "/bought",
+    "남은엔화": "/leftover", "기록": "/bought", "토스": "/toss", "환전": "/toss",
 }
 BOT_COMMANDS = [  # 텔레그램 입력창의 / 메뉴에 보이는 목록
     ("plan", "이번 주 환전 계획"), ("news", "국제 정세·오늘의 브리핑"), ("alert", "목표 환율 알림 (예: /alert JPY 900)"),
-    ("report", "월간 절약 리포트"), ("leftover", "여행 후 남은 엔화"), ("bought", "환전 직접 기록"),
+    ("toss", "토스 앱 열기"), ("report", "월간 절약 리포트"), ("leftover", "여행 후 남은 엔화"), ("bought", "환전 직접 기록"),
     ("help", "사용법"),
 ]
 

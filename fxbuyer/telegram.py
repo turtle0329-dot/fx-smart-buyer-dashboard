@@ -52,12 +52,21 @@ def set_commands(commands: list[tuple[str, str]]) -> None:
         _call("setMyCommands", commands=[{"command": c, "description": d} for c, d in commands])
 
 
-def send_button(text: str, button_text: str, callback_data: str) -> None:
+def send_link(text: str, label: str, url: str) -> None:
+    if enabled() and url.startswith("https://"):
+        _call("sendMessage", chat_id=os.environ["TELEGRAM_CHAT_ID"], text=text[:4000],
+              disable_web_page_preview=True, reply_markup={"inline_keyboard": [[{"text": label, "url": url}]]})
+
+
+def send_button(text: str, button_text: str, callback_data: str, link: tuple[str, str] | None = None) -> None:
+    """버튼 1개(누르면 서버로 콜백) + 선택: 링크 버튼 1개 (예: 토스 열기)."""
     if not enabled():
         return
+    rows = [[{"text": button_text, "callback_data": callback_data[:64]}]]
+    if link and link[1].startswith("https://"):
+        rows.insert(0, [{"text": link[0], "url": link[1]}])
     _call("sendMessage", chat_id=os.environ["TELEGRAM_CHAT_ID"], text=text[:4000],
-          disable_web_page_preview=True,
-          reply_markup={"inline_keyboard": [[{"text": button_text, "callback_data": callback_data[:64]}]]})
+          disable_web_page_preview=True, reply_markup={"inline_keyboard": rows})
 
 
 def poll_updates(offset: int | None, timeout: int = 25) -> tuple[list[dict], int | None]:

@@ -85,6 +85,8 @@ sudo systemctl restart fx-live
 echo "==> HTTPS (Caddy + sslip.io 무료 주소)"
 IP=$(curl -fsS https://api.ipify.org || curl -fsS https://ifconfig.me)
 HOST="${IP//./-}.sslip.io"
+# 텔레그램 '토스 열기' 버튼용 공개 주소
+grep -q '^FX_PUBLIC_URL=' "$ENVF" || echo "FX_PUBLIC_URL=https://$HOST" | sudo tee -a "$ENVF" >/dev/null
 sudo tee /etc/caddy/Caddyfile >/dev/null <<CADDY
 $HOST {
     encode gzip
