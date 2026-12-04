@@ -289,7 +289,7 @@ function render() {
   tabs.innerHTML = "";
   for (const cur of curs) {
     const b = document.createElement("button");
-    b.type = "button"; b.role = "tab"; b.textContent = cur === "JPY" ? "엔화" : "달러";
+    b.type = "button"; b.role = "tab"; b.textContent = `${SYM[cur] || ""} ${cur}`;
     b.setAttribute("aria-selected", cur === current);
     b.onclick = () => { current = cur; store.set("fx-tab", cur); render(); };
     tabs.appendChild(b);

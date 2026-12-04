@@ -620,7 +620,7 @@ def render(plan: dict | None, cfg, error: str | None, msg: str, ext: dict | None
     upd = dt.datetime.fromtimestamp(plan["updated"], KST).strftime("%m/%d %H:%M")
     curs = [c for c in ("USD", "JPY") if any(g["currency"] == c for g in plan["goals"])]
     pick = ('<div class="curpick" id="curpick"><div class="pills" role="tablist">'
-            + "".join(f'<button type="button" role="tab" data-cur-btn="{c}">{"달러" if c == "USD" else "엔화"}</button>'
+            + "".join(f'<button type="button" role="tab" data-cur-btn="{c}">{"$ USD" if c == "USD" else "¥ JPY"}</button>'
                       for c in curs) + "</div></div>") if len(curs) > 1 else ""
     goals = pick + '<div class="goals" id="plan">' + "".join(_goal_card(g) for g in plan["goals"]) + "</div>"
 
