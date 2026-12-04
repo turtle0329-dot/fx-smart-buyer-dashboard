@@ -210,8 +210,10 @@ def _goal_card(g: dict) -> str:
     fx = (lambda v: f"{v:,.2f} USD") if cur == "USD" else (lambda v: f"{v:,.0f} JPY")
     # 위: 지금까지 환전한 금액
     avg = fmt(cur, g["avg_rate"]) if g.get("avg_rate") else None
-    total = (f'<div class="small">지금까지 환전</div><div class="big">{spent:,.0f}원</div>'
-             f'<div class="small">→ {fx(g["bought_foreign"] or 0)}' + (f' · 평균 {avg}' if avg else "") + "</div>")
+    bought = g["bought_foreign"] or 0
+    big = f"${bought:,.2f}" if cur == "USD" else f"¥{bought:,.0f}"
+    total = (f'<div class="small">지금까지 환전</div><div class="big">{big}</div>'
+             f'<div class="small">{spent:,.0f}원 사용' + (f' · 평균 {avg}' if avg else "") + "</div>")
     if budget:
         total += f'<div class="small">남은 원금 {max(0, budget - spent):,.0f}원</div>'
     # 아래: 이번 주 남은 권장 금액 + 토스 버튼
