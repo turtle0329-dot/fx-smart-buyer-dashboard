@@ -273,6 +273,7 @@ button.link { background:transparent; color:var(--muted); font-size:13px; font-w
 .bub .acts a { background:var(--card); color:var(--accent); font-weight:700; }
 .chips { display:flex; gap:6px; overflow-x:auto; margin-bottom:10px; scrollbar-width:none; }
 .chips::-webkit-scrollbar { display:none; }
+.calc-hint { font-size:13px; color:var(--accent); font-weight:700; margin:-2px 2px 8px; font-variant-numeric:tabular-nums; }
 .chips button { flex:none; background:transparent; color:var(--text); border:1px solid var(--line); border-radius:999px; padding:6px 12px; font-size:13px; font-weight:600; }
 .say .cam { flex:none; display:inline-flex; align-items:center; justify-content:center; width:42px; height:42px; border-radius:12px; background:var(--track); color:var(--text); cursor:pointer; }
 .say .cam svg { width:22px; height:22px; }
@@ -369,41 +370,25 @@ def _goal_card(g: dict) -> str:
     </section>"""
 
 
-JUMP = [("plan", "계획"), ("world", "정세"), ("calc", "계산기"), ("alerts", "목표 알림"), ("move", "오늘 변동"),
+JUMP = [("plan", "계획"), ("world", "정세"), ("alerts", "목표 알림"), ("move", "오늘 변동"),
         ("report", "월간 리포트"), ("leftover", "남은 엔화"), ("history", "기록")]
 CUR_KO = {"USD": "달러", "JPY": "엔"}
 
 
-def _calc_card(x: dict) -> str:
-    data = json.dumps({"rates": x["current"], "avg": x["avg"]}).replace("</", "<\\/")
-    return f"""<section class="card" id="calc"><p class="card-title">계산기</p>
-      <p class="card-sub">지금 환율과 내 평균가로 원화 환산</p>
-      <form onsubmit="return false"><input id="calc-amt" inputmode="decimal" placeholder="예: 3500" autocomplete="off">
-        <select id="calc-cur"><option value="JPY">엔</option><option value="USD">달러</option><option value="KRW">원</option></select></form>
-      <div class="calc-out" id="calc-out"><span class="small">금액을 입력하세요</span></div>
-      <script>(function(){{var D={data};var a=document.getElementById("calc-amt"),c=document.getElementById("calc-cur"),o=document.getElementById("calc-out");
-      function n(v,d){{return v.toLocaleString("ko-KR",{{maximumFractionDigits:d,minimumFractionDigits:d}});}}
-      function rt(k,r){{return k==="JPY"?n(r*100,2)+"원/100엔":n(r,2)+"원/달러";}}
-      function go(){{var v=parseFloat((a.value||"").replace(/,/g,""));var k=c.value;if(!(v>0)){{o.innerHTML='<span class="small">금액을 입력하세요</span>';return;}}
-        if(k==="KRW"){{var h="";["USD","JPY"].forEach(function(x){{var r=D.rates[x];if(r)h+='<div><b>'+(x==="USD"?n(v/r,2)+" 달러":n(v/r,0)+" 엔")+'</b> <span class="small">지금 '+rt(x,r)+'</span></div>';}});o.innerHTML=h;return;}}
-        var r=D.rates[k];if(!r){{o.textContent="아직 환율을 받는 중입니다.";return;}}
-        var h='<div><b>'+n(v*r,0)+'원</b> <span class="small">지금 '+rt(k,r)+'</span></div>';
-        if(D.avg[k])h+='<div class="small">내가 산 평균가 '+rt(k,D.avg[k])+' 기준 '+n(v*D.avg[k],0)+'원</div>';o.innerHTML=h;}}
-      a.addEventListener("input",go);c.addEventListener("change",go);}})();</script></section>"""
-
-
-def _assist_fab() -> str:
+def _assist_fab(x: dict | None = None) -> str:
     """오른쪽 아래 작은 대화 버튼 → 눌러서 여는 도우미 (텔레그램에서 하던 기록·캡처·계산·명령)."""
     chips = "".join(f'<button type="button" data-say="{c}">{c}</button>'
                     for c in ("수익", "계획", "뉴스", "리포트", "백업", "도움말"))
-    return f"""<button type="button" class="fab" id="fab" aria-label="도우미 열기" aria-expanded="false" aria-controls="assist">
+    rates = json.dumps({"rates": (x or {}).get("current") or {}, "avg": (x or {}).get("avg") or {}}).replace("</", "<\\/")
+    return f"""<script>window.FXR={rates};</script><button type="button" class="fab" id="fab" aria-label="도우미 열기" aria-expanded="false" aria-controls="assist">
       <span class="fab-chat">{ICON["chat"]}</span><span class="fab-x">{ICON["close"]}</span></button>
     <section class="assist" id="assist" role="dialog" aria-label="도우미" hidden>
-      <div class="assist-h"><div><b>도우미</b><span class="small">기록 · 환율 계산 · 캡처 읽기</span></div>
+      <div class="assist-h"><div><b>도우미</b><span class="small">환율 계산 · 기록 · 캡처 읽기</span></div>
         <button type="button" class="assist-x" id="assist-x" aria-label="닫기">{ICON["close"]}</button></div>
-      <div class="chat" id="chat" aria-live="polite"><div class="bub bot hello">무엇을 도와드릴까요?\n토스 완료 화면은 📷로 올려 주세요.</div></div>
+      <div class="chat" id="chat" aria-live="polite"><div class="bub bot hello">무엇을 도와드릴까요?\n• 100엔, $25, 5만원 → 바로 원화·외화로 계산\n• 30000엔 샀어 → 환전 기록\n• 토스 완료 화면은 📷로 올려 주세요</div></div>
       <div class="chips">{chips}</div>
-      <form class="say" id="say-f"><input id="say" placeholder="30000엔 샀어 · 3500엔" autocomplete="off" enterkeyhint="send">
+      <div class="calc-hint" id="calc-hint" hidden></div>
+      <form class="say" id="say-f"><input id="say" placeholder="100엔 · $25 · 30000엔 샀어" autocomplete="off" enterkeyhint="send">
         <label class="cam" aria-label="캡처 올리기">{ICON["camera"]}<input type="file" accept="image/*" id="cap" hidden></label>
         <button aria-label="보내기">{ICON["send"]}</button></form>
       <script>{ASSIST_JS}</script></section>"""
@@ -593,7 +578,7 @@ def _tools(x: dict | None) -> str:
     if not x:
         return ""
     return ('<h2 class="section-h" id="tools">생활 도구</h2><div class="tools">'
-            + _calc_card(x) + _alerts_card(x) + _app_card(x) + _move_card(x)
+            + _alerts_card(x) + _app_card(x) + _move_card(x)
             + _leftover_card(x) + _report_card(x) + "</div>")
 
 
@@ -629,7 +614,27 @@ ASSIST_JS = r"""(function(){
     var w=bubble({text:"…",wait:1});post("/plan/say",JSON.stringify({text:t})).then(function(j){done(j.replies||[{text:j.error}],w);}).catch(function(e){fail(w,e);});}
   function act(m,k){k.disabled=true;post("/plan/act",JSON.stringify({data:m.button.data})).then(function(j){
       m.done=1;save();k.remove();bubble({text:j.text||j.error},true);setTimeout(function(){location.reload();},1500);}).catch(function(e){k.disabled=false;});}
-  f.addEventListener("submit",function(e){e.preventDefault();var t=inp.value;inp.value="";say(t);});
+  // 계산기: 금액만 보내면 서버를 거치지 않고 바로 환산 (입력하는 동안 미리보기)
+  var R=window.FXR||{rates:{},avg:{}},hint=document.getElementById("calc-hint");
+  var PRE={"$":"USD","¥":"JPY","￥":"JPY","₩":"KRW"},SUF={"엔":"JPY","円":"JPY","jpy":"JPY","yen":"JPY","달러":"USD","불":"USD","usd":"USD","dollar":"USD","dollars":"USD","원":"KRW","krw":"KRW"};
+  function parse(t){var m=/^\s*([$¥￥₩])?\s*([\d,]+(?:\.\d+)?)\s*(만|천)?\s*(엔|円|jpy|yen|달러|불|usd|dollars?|원|krw)?\s*$/i.exec(t||"");if(!m)return null;
+    var cur=PRE[m[1]||""]||SUF[(m[4]||"").toLowerCase()]||"";var v=parseFloat(m[2].replace(/,/g,""))*({"만":1e4,"천":1e3}[m[3]||""]||1);return v>0?{cur:cur,v:v}:null;}
+  function n(v,d){return v.toLocaleString("ko-KR",{maximumFractionDigits:d,minimumFractionDigits:d});}
+  function fx(c,v){return c==="USD"?"$"+n(v,2):"¥"+n(v,0);}
+  function rt(c,r){return c==="JPY"?n(r*100,2)+"원/100엔":n(r,2)+"원/달러";}
+  function calc(a,short){var out=[];
+    if(a.cur==="KRW"){["USD","JPY"].forEach(function(c){var r=R.rates[c];if(r)out.push(short?fx(c,a.v/r):"  ≈ "+fx(c,a.v/r)+"  (지금 "+rt(c,r)+")");});
+      return short?n(a.v,0)+"원 ≈ "+out.join(" · "):"💱 "+n(a.v,0)+"원은\n"+out.join("\n");}
+    var cs=a.cur?[a.cur]:["JPY","USD"];  // 단위 없이 숫자만: 엔·달러 둘 다
+    cs.forEach(function(c){var r=R.rates[c];if(!r)return;
+      if(short){out.push(fx(c,a.v)+" ≈ "+n(a.v*r,0)+"원");return;}
+      out.push("💱 "+fx(c,a.v)+" ≈ "+n(a.v*r,0)+"원\n  지금 환율 "+rt(c,r)+(R.avg[c]?"\n  내가 산 평균가 "+rt(c,R.avg[c])+" 기준 "+n(a.v*R.avg[c],0)+"원":""));});
+    return out.join(short?" · ":"\n\n");}
+  inp.addEventListener("input",function(){var a=parse(inp.value),t=a&&calc(a,true);var end=chat.scrollTop+chat.clientHeight>=chat.scrollHeight-4;hint.hidden=!t;hint.textContent=t||"";if(end)chat.scrollTop=chat.scrollHeight;});
+  f.addEventListener("submit",function(e){e.preventDefault();var t=inp.value;inp.value="";hint.hidden=true;
+    var a=parse(t),c=a&&calc(a,false);
+    if(c){bubble({me:1,text:t.trim()},true);bubble({text:c},true);return;}
+    say(t);});  // 그 밖(기록·명령, 환율을 아직 못 받은 경우)은 서버로
   document.querySelectorAll("[data-say]").forEach(function(b){b.onclick=function(){say(b.getAttribute("data-say"));};});
   // 캡처: 큰 사진은 폰에서 줄여서 보냄 (글자는 읽을 수 있게 긴 변 2000px)
   function shrink(file){return new Promise(function(ok){var img=new Image(),u=URL.createObjectURL(file);
@@ -666,7 +671,7 @@ PUSH_JS = r"""(function(){
   });
 })();"""
 
-TABS = [("plan", "계획"), ("world", "정세"), ("calc", "계산기"), ("alerts", "알림"), ("report", "리포트")]
+TABS = [("plan", "계획"), ("world", "정세"), ("alerts", "알림"), ("report", "리포트")]
 
 APP_JS = """<script>
 (function(){
@@ -698,7 +703,7 @@ APP_JS = """<script>
   // 폰: 아래 탭을 누르면 그 탭의 카드만 보임 (PC는 전체 표시)
   var tabs = document.querySelectorAll(".tabbar a");
   var MAP = {curpick:"plan", plan:"plan", leftover:"plan", autorec:"plan", record:"plan", history:"plan", logout:"plan", world:"world", move:"world",
-             calc:"calc", alerts:"alerts", appnoti:"alerts", act:"plan", report:"report"};
+             calc:"plan", alerts:"alerts", appnoti:"alerts", act:"plan", report:"report"};
   var mq = matchMedia("(max-width: 640px)"), cur = "plan";
   Object.keys(MAP).forEach(function(id){ var el = document.getElementById(id); if (el) el.setAttribute("data-sec", MAP[id]); });
   var cp = document.getElementById("curpick"); if (cp) cp.setAttribute("data-sec", "plan world");  // 계획·정세 탭에 전환 버튼
@@ -807,7 +812,7 @@ def login_page(failed: bool) -> str:
             + APP_JS + "</main></body></html>")
 
 
-def _app_chrome() -> str:
+def _app_chrome(ext: dict | None = None) -> str:
     install = ('<div class="install" id="install"><img src="/icons/icon-192.png" alt="">'
                '<span id="install-txt"></span>'
                '<button id="install-go" style="display:none;padding:7px 12px">설치</button>'
@@ -815,12 +820,12 @@ def _app_chrome() -> str:
     tabbar = ('<nav class="tabbar">' + "".join(f'<a href="#{k}" data-tab="{k}">{ICON[k]}{t}</a>' for k, t in TABS) + "</nav>")
     logout = ('<form class="logout" id="logout" method="post" action="/plan/logout">'
               '<button class="link">로그아웃</button></form>')
-    return install, tabbar + logout + _assist_fab() + APP_JS
+    return install, tabbar + logout + _assist_fab(ext) + APP_JS
 
 
 def render(plan: dict | None, cfg, error: str | None, msg: str, ext: dict | None = None) -> str:
     head = _head("내 환전 계획")
-    install, tail = _app_chrome()
+    install, tail = _app_chrome(ext)
     top = ('<header><h1>환전 계획</h1><button class="theme" id="themeBtn" type="button"></button></header>'
            '<script>(function(){var b=document.getElementById("themeBtn"),r=document.documentElement;'
            f'var S={json.dumps(ICON["sun"])},M={json.dumps(ICON["moon"])};'
