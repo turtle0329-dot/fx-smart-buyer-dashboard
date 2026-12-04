@@ -22,8 +22,15 @@ for h in hits[:2]:
   echo
 }
 
-if [ "$YEAR" = "bok" ]; then  # 한국은행 2027 결정회의 공식 보도자료(영문)
-  show "한국은행 2027" "https://www.bok.or.kr/eng/bbs/E0000634/view.do?nttId=11066076&menuNo=400423&relate=Y&depth=400423&programType=newsDataEng" "2027"
+if [ "$YEAR" = "bok" ]; then  # 한국은행 2027 결정회의 공식 보도자료(영문) — 날짜는 첨부 PDF 안에 있음
+  PAGE="https://www.bok.or.kr/eng/bbs/E0000634/view.do?nttId=11066076&menuNo=400423&relate=Y&depth=400423&programType=newsDataEng"
+  echo "===== 한국은행 2027 (첨부 PDF)"
+  PDF_URL=$(curl -fsSL --max-time 30 -A "Mozilla/5.0" "$PAGE" | grep -o "https://file-cdn.bok.or.kr/[^'\"]*\.pdf?token=[^'\"]*" | head -1)
+  [ -n "$PDF_URL" ] || { echo "(PDF 주소를 찾지 못함)"; exit 0; }
+  command -v pdftotext >/dev/null || { echo "(PDF 글자 변환 도구 설치: poppler-utils)"; sudo apt-get install -y -qq poppler-utils >/dev/null; }
+  TMP=$(mktemp -d)
+  curl -fsSL --max-time 60 -A "Mozilla/5.0" -o "$TMP/bok.pdf" "$PDF_URL" && pdftotext -layout "$TMP/bok.pdf" - | sed '/^[[:space:]]*$/d' | head -60
+  rm -rf "$TMP"
   exit 0
 fi
 
