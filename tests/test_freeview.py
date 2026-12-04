@@ -48,4 +48,7 @@ def test_calendar_and_event_warning(tmp_path):
 
 
 def test_default_calendar_file_loads():
-    assert freeview.load_calendar(freeview.DEFAULT_CAL) == []
+    ev = freeview.load_calendar(freeview.DEFAULT_CAL)
+    assert ev and all(e["bank"] in freeview.BANKS for e in ev)
+    assert [e["date"] for e in ev] == sorted(e["date"] for e in ev)
+    assert {"FOMC", "BOJ"} <= {e["bank"] for e in ev}

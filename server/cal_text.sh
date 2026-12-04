@@ -22,6 +22,22 @@ for h in hits[:2]:
   echo
 }
 
+if [ "$YEAR" = "missing" ]; then  # 빠진 날짜만: 2026년 12월 FOMC, 2027년 12월 일본은행
+  near() {  # $1 이름, $2 주소, $3 기준 글자, $4 그 뒤에서 찾을 글자
+    echo "===== $1"
+    curl -fsSL --max-time 30 -A "Mozilla/5.0" "$2" 2>/dev/null | python3 -c '
+import html, re, sys
+t = re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", sys.stdin.read())))
+a = t.find(sys.argv[1])
+b = t.find(sys.argv[2], a) if a >= 0 else -1
+print(t[b:b + 160] if b >= 0 else "(찾지 못함)")
+' "$3" "$4" || echo "(접속 실패)"
+  }
+  near "FOMC 2026년 12월" "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm" "2026 FOMC Meetings" "December"
+  near "일본은행 2027년 12월" "https://www.boj.or.jp/en/mopo/mpmsche_minu/index.htm" "Table : 2027" "Dec."
+  exit 0
+fi
+
 show "미국 FOMC" "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm" "$YEAR FOMC Meetings"
 show "일본은행" "https://www.boj.or.jp/en/mopo/mpmsche_minu/index.htm" "$YEAR"
 show "한국은행" "https://www.bok.or.kr/eng/main/contents.do?menuNo=400069" "$YEAR"
