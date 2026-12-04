@@ -5,6 +5,8 @@
 """
 from __future__ import annotations
 
+import time
+
 import requests
 
 BASE = "https://generativelanguage.googleapis.com/v1beta"
@@ -42,31 +44,52 @@ def _models(key: str) -> list[str]:
     return sorted(out, key=rank)
 
 
+RETRY = {429, 500, 502, 503, 504}   # 몰림·일시 오류 → 다른 모델로 재시도
+
+
 def generate(parts: list[dict], key: str, model: str | None = None, temperature: float = 0.4,
-             max_tokens: int = 2048) -> str:
-    """parts: [{"text": ...}, {"inline_data": {...}}] → 응답 글자. 실패하면 GeminiError."""
+             max_tokens: int = 2048, attempts: int = 4) -> str:
+    """parts: [{"text": ...}, {"inline_data": {...}}] → 응답 글자. 실패하면 GeminiError.
+
+    모델이 없거나(404) 몰리거나(503) 시간이 걸리면, 내 키로 쓸 수 있는 다른 Flash 모델로 최대 attempts번 시도."""
     tag = key[:8]
     tried: list[str] = []
     candidates = [_picked.get(tag) or model or DEFAULT_MODEL]
-    while candidates:
+    listed = False
+    last = "쓸 수 있는 Gemini 모델을 찾지 못함"
+    while candidates and len(tried) < attempts:
         m = candidates.pop(0)
         if m in tried:
             continue
+        if tried:
+            time.sleep(2)  # 몰릴 때 바로 다시 치지 않게
         tried.append(m)
-        r = requests.post(f"{BASE}/models/{m}:generateContent", timeout=60,
-                          headers={"x-goog-api-key": key, "Content-Type": "application/json"},
-                          json={"contents": [{"parts": parts}],
-                                "generationConfig": {"temperature": temperature, "maxOutputTokens": max_tokens}})
-        if r.status_code == 404 and len(tried) < 4:  # 모델 이름이 없음 → 쓸 수 있는 Flash 모델로
-            candidates += [x for x in _models(key) if x not in tried][:3]
-            continue
-        if r.status_code != 200:
-            raise GeminiError(_reason(r))
-        cands = r.json().get("candidates") or []
-        ps = (cands[0].get("content") or {}).get("parts", []) if cands else []
-        text = "".join(p.get("text", "") for p in ps if not p.get("thought")).strip()
-        if not text:
-            raise GeminiError(f"빈 응답 ({cands[0].get('finishReason') if cands else '결과 없음'})")
-        _picked[tag] = m
-        return text
-    raise GeminiError("쓸 수 있는 Gemini 모델을 찾지 못함")
+        try:
+            r = requests.post(f"{BASE}/models/{m}:generateContent", timeout=45,
+                              headers={"x-goog-api-key": key, "Content-Type": "application/json"},
+                              json={"contents": [{"parts": parts}],
+                                    "generationConfig": {"temperature": temperature, "maxOutputTokens": max_tokens}})
+        except requests.RequestException as e:  # 시간 초과·연결 끊김
+            last = f"응답 지연({type(e).__name__})"
+            r = None
+        if r is not None and r.status_code == 200:
+            cands = r.json().get("candidates") or []
+            ps = (cands[0].get("content") or {}).get("parts", []) if cands else []
+            text = "".join(p.get("text", "") for p in ps if not p.get("thought")).strip()
+            if text:
+                _picked[tag] = m
+                return text
+            last = f"빈 응답 ({cands[0].get('finishReason') if cands else '결과 없음'})"
+        elif r is not None:
+            last = _reason(r)
+            if r.status_code not in RETRY and r.status_code != 404:
+                raise GeminiError(last)  # 키 오류 등은 다른 모델로 해도 같음
+            if _picked.get(tag) == m:
+                _picked.pop(tag, None)
+        if not listed:  # 처음 실패했을 때 한 번만 목록을 받아 다른 모델 후보를 붙임
+            listed = True
+            try:
+                candidates += [x for x in _models(key) if x not in tried]
+            except GeminiError:
+                pass
+    raise GeminiError(last)

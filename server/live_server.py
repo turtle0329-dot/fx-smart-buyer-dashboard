@@ -514,8 +514,10 @@ def telegram_loop() -> None:
                     telegram.send(_report_cmd(text))
                 elif cmd == "/leftover":
                     telegram.send(_leftover_cmd(text))
-                elif ev["kind"] == "photo":
-                    handle_photo(ev["file_id"], ev.get("caption", ""))
+                elif ev["kind"] == "photo":  # 읽는 데 시간이 걸리니 따로 처리 (다른 명령이 막히지 않게)
+                    telegram.send("📷 캡처를 읽는 중이에요… (보통 10~30초)")
+                    threading.Thread(target=handle_photo, args=(ev["file_id"], ev.get("caption", "")),
+                                     daemon=True).start()
                 elif not text.startswith("/") and any(w in text for w in BOUGHT_WORDS):
                     record_text(text, "입력")  # '30000엔 샀어', '100달러 샀어요 139500원'
                 elif not text.startswith("/"):

@@ -76,6 +76,7 @@ def test_gemini_failure_falls_back(monkeypatch):
 
 def test_model_fallback_on_404(monkeypatch):
     gemini._picked.clear()
+    monkeypatch.setattr(gemini.time, "sleep", lambda s: None)
     calls = []
 
     def post(url, **kw):
@@ -104,3 +105,34 @@ def test_error_reason_hides_key(monkeypatch):
     with pytest.raises(gemini.GeminiError) as e:
         gemini.generate([{"text": "hi"}], "SECRETKEY")
     assert "403 API 키 오류" in str(e.value) and "SECRETKEY" not in str(e.value)
+
+
+def test_retry_other_model_on_503_and_timeout(monkeypatch):
+    gemini._picked.clear()
+    monkeypatch.setattr(gemini.time, "sleep", lambda s: None)
+    calls = []
+
+    def post(url, **kw):
+        calls.append(url)
+        if "gemini-flash-latest" in url:
+            return Resp({"error": {"message": "high demand"}}, 503)
+        if "gemini-9-flash:" in url:
+            raise gemini.requests.ReadTimeout("slow")
+        return Resp({"candidates": [{"content": {"parts": [{"text": "lite ok"}]}}]})
+
+    monkeypatch.setattr(gemini.requests, "post", post)
+    monkeypatch.setattr(gemini.requests, "get", lambda url, **kw: Resp({"models": [
+        {"name": "models/gemini-9-flash", "supportedGenerationMethods": ["generateContent"]},
+        {"name": "models/gemini-9-flash-lite", "supportedGenerationMethods": ["generateContent"]}]}))
+    assert gemini.generate([{"text": "x"}], "k1234567") == "lite ok"
+    assert [c.split("models/")[1].split(":")[0] for c in calls] == ["gemini-flash-latest", "gemini-9-flash", "gemini-9-flash-lite"]
+
+
+def test_all_busy_gives_reason(monkeypatch):
+    gemini._picked.clear()
+    monkeypatch.setattr(gemini.time, "sleep", lambda s: None)
+    monkeypatch.setattr(gemini.requests, "post", lambda url, **kw: Resp({"error": {"message": "busy"}}, 503))
+    monkeypatch.setattr(gemini.requests, "get", lambda url, **kw: Resp({"models": []}))
+    with pytest.raises(gemini.GeminiError) as e:
+        gemini.generate([{"text": "x"}], "k1234567")
+    assert "503" in str(e.value)
