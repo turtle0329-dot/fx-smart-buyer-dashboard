@@ -97,7 +97,7 @@
   .legend span { display: inline-flex; align-items: center; gap: 6px; }
   .legend i { display: inline-block; width: 18px; height: 3px; border-radius: 2px; }
   .legend .lg-main { background: var(--accent); }
-  .legend .lg-avg { background: var(--accent-2); height: 2px; }
+  .legend .lg-avg { background: repeating-linear-gradient(90deg, var(--accent-2) 0 4px, transparent 4px 8px); height: 2px; }
   .gauge-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; justify-items: center; text-align: center; }
   .gauge-pair .seg { margin: 0 auto; }
   .cur-name { color: var(--muted); font-size: 13px; }
@@ -462,39 +462,36 @@ function renderChart(cur, c) {
        { index: lo, text: "최저 " + pts[lo].y.toFixed(2), color: accent, below: true }]
     : [{ index: pts.length - 1, text: pts[pts.length - 1].y.toFixed(2), color: accent }];
   const yPad = Math.max((pts[hi].y - pts[lo].y) * 0.35, pts[hi].y * 0.0006);
-  // 매 시각 첫 점에 빈 원 표시, 시간별 평균선
+  // 시간별 평균선
   const hourKey = (t) => Math.floor((t + 9 * 3600) / 3600);
-  // 매 시각 표시는 서로 40분 이상 떨어진 것만 (겹친 원 방지)
-  let lastMark = -Infinity;
-  const marker = pts.map((p, i) => {
-    const on = i === pts.length - 1 || ((i === 0 || hourKey(p.x) !== hourKey(pts[i - 1].x)) && p.x - lastMark >= 2400 && pts[pts.length - 1].x - p.x >= 2400);
-    if (on) lastMark = p.x;
-    return on;
-  });
   const buckets = new Map();
   for (const p of raw) { const k = hourKey(p.x); const b = buckets.get(k) || { s: 0, n: 0, t: 0 }; b.s += p.y; b.n++; b.t += p.x; buckets.set(k, b); }
   const avg = [...buckets.values()].map((b) => ({ x: b.t / b.n, y: b.s / b.n }));
+  // y축 숫자가 3~5개 보이도록 눈금 간격 지정
+  const yRange = pts[hi].y - pts[lo].y + 2 * yPad;
+  const yStep = [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50].find((st) => yRange / st <= 5) || 100;
   const card = css("--card"), accent2 = css("--accent-2");
   const cfg = {
     type: "line",
     data: { datasets: [{
       label: "매매기준율", data: pts, borderColor: accent, borderWidth: 3, tension: 0, borderJoinStyle: "round", borderCapStyle: "round", fill: false, order: 1,
-      pointRadius: marker.map((m) => (m ? 5 : 0)), pointHoverRadius: 6,
+      pointRadius: pts.map((_, i) => (i === pts.length - 1 ? 5 : 0)), pointHoverRadius: 6,
       pointBackgroundColor: card, pointBorderColor: accent, pointBorderWidth: 2,
     }, {
-      label: "시간별 평균", data: avg, borderColor: accent2, borderWidth: 1.5, tension: 0, borderJoinStyle: "round", fill: false, order: 2,
-      pointRadius: 3, pointBackgroundColor: accent2, pointBorderWidth: 0,
+      label: "시간별 평균", data: avg, borderColor: accent2, borderWidth: 1.5, borderDash: [4, 4], tension: 0, borderJoinStyle: "round", fill: false, order: 2,
+      pointRadius: 0, pointHoverRadius: 3, pointBackgroundColor: accent2, pointBorderWidth: 0,
     }] },
     options: {
       responsive: true, maintainAspectRatio: false, animation: false, parsing: false,
       layout: { padding: { top: 8, right: 8 } },
       interaction: { mode: "nearest", intersect: false },
       scales: {
-        x: { type: "linear", min: Math.floor(Math.min(dayStart + 8 * 3600, pts[0].x) / 10800) * 10800, max: dayStart + 86400,
+        x: { type: "linear", min: Math.floor(Math.min(dayStart + 8 * 3600, pts[0].x) / 10800) * 10800,
+             max: Math.min(dayStart + 86400, Math.ceil((pts[pts.length - 1].x + 1800) / 10800) * 10800),
              grid: { display: false }, border: { color: muted + "88" },
              ticks: { color: muted, stepSize: 10800, callback: (v) => (v === dayStart + 86400 ? "24시" : Number(hm(v).slice(0, 2)) + "시") } },
         y: { min: pts[lo].y - yPad, max: pts[hi].y + yPad, grid: { color: grid }, border: { display: false },
-             ticks: { color: muted, maxTicksLimit: 6, callback: (v, i, arr) => {
+             ticks: { color: muted, maxTicksLimit: 8, stepSize: yStep, autoSkip: false, callback: (v, i, arr) => {
                // 축 양 끝의 어중간한 값은 숨겨 숫자가 겹치지 않게
                if ((i === 0 || i === arr.length - 1) && arr.length > 2) {
                  const st = arr[2].value - arr[1].value;
