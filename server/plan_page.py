@@ -27,7 +27,7 @@ h1 { margin:0; font-size:24px; font-weight:800; }
 a { color:var(--accent); }
 .modes { text-align:center; margin:-4px 0 20px; }
 .pills { display:inline-flex; gap:2px; background:var(--card); border:1px solid var(--line); border-radius:999px; padding:4px; }
-.pills a { color:var(--muted); font-weight:700; padding:7px 20px; border-radius:999px; text-decoration:none; font-size:15px; }
+.pills a { color:var(--muted); font-weight:700; padding:6px 18px; border-radius:999px; text-decoration:none; font-size:14px; }
 .pills a.on { background:var(--accent); color:#fff; }
 :root[data-theme="dark"] .pills a.on { box-shadow:0 0 6px rgba(76,141,246,.22); }
 .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:22px; margin-bottom:16px; }
@@ -162,7 +162,8 @@ main { position:relative; }
   body.tabbed header h1 { font-size:19px; }
   body.tabbed header .sub { display:none; }
   body.tabbed .modes { margin:0 0 12px; }
-  body.tabbed .modes .pills a { padding:7px 26px; font-size:15px; }
+  body.tabbed .modes .pills { padding:3px; }
+  body.tabbed .modes .pills a { padding:6px 18px; font-size:14px; }
   body.tabbed .theme { top:8px; padding:4px 10px; font-size:12px; }
   body.tabbed main { min-height:calc(100vh - 80px); }
 }
