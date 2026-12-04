@@ -17,31 +17,31 @@
     --accent: #5bc2f2; --accent-2: #3b8fbf; --accent-soft: #15324a; --band: #1f4f6e;
     --gray: #4a5866; --track: #26323f; --gray-2: #9aa8b5; --up: #f08c90; --down: #5bc2f2;
     --shadow: none;
-    --glow: drop-shadow(0 0 6px rgba(91, 194, 242, 0.65));
-    --glow-box: 0 0 14px rgba(91, 194, 242, 0.55);
+    --glow: drop-shadow(0 0 3px rgba(91, 194, 242, 0.35));
+    --glow-box: 0 0 6px rgba(91, 194, 242, 0.22);
   }
-  :root[data-theme="dark"] .band { box-shadow: 0 0 18px rgba(91, 194, 242, 0.7); }
   :root[data-theme="dark"] .seg .arc { filter: var(--glow); }
   :root[data-theme="dark"] .pills button[aria-selected="true"],
   :root[data-theme="dark"] .tag:not(.gray), :root[data-theme="dark"] .near,
   :root[data-theme="dark"] .switch[aria-checked="true"] .track,
   :root[data-theme="dark"] .sq:not(.gray) i.on { box-shadow: var(--glow-box); }
-  :root[data-theme="dark"] .dot.on { box-shadow: 0 0 10px var(--accent); }
+  :root[data-theme="dark"] .dot.on { box-shadow: 0 0 4px var(--accent); }
   :root[data-theme="dark"] .hero-left .pct-small.down,
   :root[data-theme="dark"] .stats .v.down,
-  :root[data-theme="dark"] ul.alerts .down { text-shadow: 0 0 10px rgba(91, 194, 242, 0.7); }
+  :root[data-theme="dark"] ul.alerts .down { text-shadow: 0 0 6px rgba(91, 194, 242, 0.3); }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--text);
          font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; }
-  .band { height: 10px; background: linear-gradient(90deg, var(--accent), var(--accent-2)); }
+  .band { height: 3px; background: var(--accent); }
   main { max-width: 1040px; margin: 0 auto; padding: 22px 16px 48px; position: relative; }
   .topbtns { position: absolute; top: 14px; right: 16px; display: flex; gap: 6px; z-index: 2; }
   .topbtn { font: inherit; font-size: 13px; font-weight: 700; color: var(--text); background: var(--card);
-            border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; cursor: pointer; line-height: 1.2; }
-  .topbtn.icon { padding: 6px 10px; font-size: 15px; }
+            border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; cursor: pointer; line-height: 1.2;
+            display: inline-flex; align-items: center; gap: 5px; }
+  .topbtn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
   .topbtn:disabled { opacity: .45; cursor: default; }
   .toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); background: var(--text); color: var(--bg);
-           font-size: 14px; font-weight: 600; padding: 10px 16px; border-radius: 12px; opacity: 0; transition: opacity .2s;
+           font-size: 14px; font-weight: 600; padding: 10px 16px; border-radius: 8px; opacity: 0; transition: opacity .2s;
            pointer-events: none; z-index: 20; }
   .toast.on { opacity: .92; }
   @media (max-width: 640px) { main > header { padding-top: 38px !important; } .topbtns { top: 10px; } }
@@ -49,10 +49,10 @@
   @media (max-width: 400px) { .big-pills button { padding: 8px 14px !important; font-size: 14px !important; } }
 
   header { text-align: center; padding: 8px 0 4px; }
-  h1 { margin: 0; font-size: 26px; font-weight: 800; letter-spacing: 1px; }
+  h1 { margin: 0; font-size: 24px; font-weight: 800; }
   .sub { color: var(--muted); font-size: 12px; margin-top: 4px; }
   .status { margin-top: 10px; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted);
-            background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; }
+            background: none; padding: 2px 0; }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--gray); }
   .dot.on { background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 
@@ -60,9 +60,9 @@
   .big-pills button { padding: 8px 22px; font-size: 15px; }
   .mode-hint { color: var(--muted); font-size: 12px; margin-top: 8px; }
   .controls { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 22px; margin: 18px 0 20px; }
-  .pills { display: inline-flex; gap: 6px; background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 4px; }
+  .pills { display: inline-flex; gap: 2px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 3px; }
   .pills button { border: 0; background: transparent; color: var(--muted); font: inherit; font-weight: 700;
-                  padding: 6px 18px; border-radius: 999px; cursor: pointer; }
+                  padding: 6px 18px; border-radius: 7px; cursor: pointer; }
   .pills button[aria-selected="true"] { background: var(--accent); color: #fff; }
   .switch { display: inline-flex; align-items: center; gap: 8px; border: 0; background: none; color: var(--text);
             font: inherit; font-size: 14px; cursor: pointer; padding: 6px 0; }
@@ -73,10 +73,10 @@
   .switch[aria-checked="true"] .track::after { left: 18px; }
   .switch:disabled { opacity: .5; cursor: default; }
 
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 22px;
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 22px;
           margin-bottom: 16px; box-shadow: var(--shadow); }
-  .card-title { text-align: center; font-weight: 800; letter-spacing: .5px; margin: 0 0 2px; font-size: 16px; }
-  .card-sub { text-align: center; color: var(--muted); font-size: 12px; margin: 0 0 18px; }
+  .card-title { font-weight: 800; margin: 0 0 2px; font-size: 16px; }
+  .card-sub { color: var(--muted); font-size: 12px; margin: 0 0 16px; }
   .row2 { display: grid; grid-template-columns: 1.5fr 1fr; gap: 16px; }
   .row2 .card { margin-bottom: 0; }
   .row-gap { height: 16px; }
@@ -102,10 +102,10 @@
   .gauge-pair .seg { margin: 0 auto; }
   .cur-name { color: var(--muted); font-size: 13px; }
   .price { font-size: 17px; color: var(--muted); margin-left: -8px; font-weight: 800; letter-spacing: -0.5px; font-variant-numeric: tabular-nums; display: inline-block; padding: 0 8px; border-radius: 8px; }
-  .chg { display: inline-block; margin-left: 6px; padding: 3px 10px; border-radius: 999px; font-size: 13px; font-weight: 700; vertical-align: 10px; }
+  .chg { display: inline-block; margin-left: 6px; padding: 3px 10px; border-radius: 6px; font-size: 13px; font-weight: 700; vertical-align: 10px; }
   .chg.up { background: color-mix(in srgb, var(--up) 15%, transparent); color: var(--up); }
   .chg.down { background: var(--accent-soft); color: var(--down); }
-  .near { display: inline-block; margin-top: 8px; padding: 3px 12px; border-radius: 999px; background: var(--accent); color: #fff; font-size: 12px; font-weight: 700; }
+  .near { display: inline-block; margin-top: 8px; padding: 2px 8px; border-radius: 6px; background: var(--accent-soft); color: var(--down); font-size: 12px; font-weight: 700; }
   @keyframes flashUp { from { background: color-mix(in srgb, var(--up) 30%, transparent); } to { background: transparent; } }
   @keyframes flashDown { from { background: color-mix(in srgb, var(--down) 30%, transparent); } to { background: transparent; } }
   .price.flash-up { animation: flashUp 1.2s ease-out; }
@@ -117,18 +117,15 @@
   .gauge .g-title { font-size: 9px; fill: var(--muted); }
   .gauge .g-val { font-size: 26px; font-weight: 800; fill: var(--text); }
   .gauge .g-unit { font-size: 11px; fill: var(--muted); }
-  .tag { display: inline-block; margin-top: 10px; padding: 3px 16px; border-radius: 999px; background: var(--accent); color: #fff;
-         font-size: 12px; font-weight: 700; letter-spacing: .3px; }
-  .tag.gray { background: var(--gray-2); }
+  .tag { display: inline-block; margin-top: 10px; font-size: 13px; font-weight: 800; color: var(--text); }
   .g-desc { color: var(--text); font-size: 13px; margin-top: 8px; }
   .g-desc small { display: block; color: var(--muted); font-size: 11px; }
 
   .chartwrap { position: relative; height: 300px; }
-  .blk-h { font-size: 12px; font-weight: 800; letter-spacing: .5px; color: var(--text); margin: 0; }
-  .blk-t { font-size: 14px; margin: 2px 0 0; }
+  .blk-t { font-size: 18px; font-weight: 800; margin: 0; }
   .blk-s { font-size: 11px; color: var(--muted); margin: 2px 0 14px; }
   .sq-row { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
-  .sq-row .ic { width: 18px; text-align: center; font-weight: 800; color: var(--gray-2); font-size: 13px; }
+  .sq-row .ic { width: 34px; font-weight: 700; color: var(--muted); font-size: 12px; }
   .sq { display: flex; gap: 4px; flex: 1; }
   .sq i { flex: 1; max-width: 18px; aspect-ratio: 1; border-radius: 3px; border: 1.5px solid var(--line); background: transparent; }
   .sq i.on { background: var(--accent); border-color: var(--accent); }
@@ -170,20 +167,20 @@
 <div class="band"></div>
 <main>
   <div class="topbtns">
-    <button class="topbtn icon" id="notifyBtn" type="button" aria-pressed="false" title="최저가 알림">🔕</button>
-    <button class="topbtn" id="themeBtn" type="button" aria-pressed="false">🌙 다크</button>
+    <button class="topbtn" id="notifyBtn" type="button" aria-pressed="false" title="최저가 알림"></button>
+    <button class="topbtn" id="themeBtn" type="button" aria-pressed="false"></button>
   </div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <header>
     <h1>오늘의 환율</h1>
-    <div class="sub">하나은행 고시 매매기준율 · 토스뱅크 외화통장 적용 기준</div>
+    <div class="sub">하나은행 매매기준율 (토스뱅크 외화통장과 같음)</div>
     <div class="status"><span class="dot" id="dot"></span><span id="updated">불러오는 중…</span></div>
   </header>
 
   <div class="modes"><div class="pills big-pills" role="tablist" aria-label="화면">
-    <button type="button" role="tab" aria-selected="true">📈 실시간 환율</button>
-    <button type="button" role="tab" aria-selected="false" id="planTab">🧭 반자동 환전</button>
-  </div><div class="mode-hint" id="modeHint" hidden>반자동 환전은 오라클 서버 연결 후 사용할 수 있어요 (원금·기록은 서버에만 저장)</div></div>
+    <button type="button" role="tab" aria-selected="true">실시간 환율</button>
+    <button type="button" role="tab" aria-selected="false" id="planTab">환전 계획</button>
+  </div><div class="mode-hint" id="modeHint" hidden>환전 계획은 서버를 연결하면 쓸 수 있어요</div></div>
 
   <div class="controls">
     <div class="pills" role="tablist" id="tabs"></div>
@@ -205,17 +202,17 @@
 
   <section class="card humps">
     <p class="card-title">최근 일별 변동폭</p>
-    <p class="card-sub">하루 최고와 최저의 차이(%) · 높을수록 많이 움직인 날 · 점선은 평균</p>
+    <p class="card-sub">하루 최고·최저 차이 · 점선은 평균</p>
     <div id="history"><div class="histwrap"><canvas id="histChart"></canvas></div></div>
   </section>
 
   <section class="card">
-    <p class="card-title">오늘 최저가 알림 기록</p>
-    <p class="card-sub">오늘 첫 고시 1시간 후부터, 직전 알림보다 0.1% 이상 내려갈 때</p>
+    <p class="card-title">오늘 최저가 알림</p>
+    <p class="card-sub">첫 고시 1시간 뒤부터, 직전보다 0.1% 이상 내리면</p>
     <div id="alerts"></div>
   </section>
 
-  <p class="foot" id="footer">데이터: 하나은행 고시 매매기준율(네이버 증권). 화면은 15초마다 실시간 확인하고, 하루 기록은 GitHub Actions가 약 10분마다 저장합니다. 토스뱅크 외화통장은 매매기준율을 그대로 적용하므로 거의 같지만, 고시 시점에 따라 몇십 전 차이가 날 수 있습니다.</p>
+  <p class="foot" id="footer">하나은행 매매기준율 (네이버 증권) · 15초마다 확인 · 토스와 고시 시점이 달라 몇십 전 차이가 날 수 있어요</p>
 </main>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
@@ -285,14 +282,14 @@ function render() {
   const live = liveInfo && liveInfo.rates && liveInfo.rates[current];
   document.getElementById("dot").classList.toggle("on", !!live);
   document.getElementById("updated").textContent = live
-    ? `실시간 · ${hm(live.ts)}:${String(new Date(live.ts * 1000).getSeconds()).padStart(2, "0")} 고시 · 15초마다 확인`
+    ? `${hm(live.ts)}:${String(new Date(live.ts * 1000).getSeconds()).padStart(2, "0")} 고시`
     : "마지막 수집 " + upd;
 
   const tabs = document.getElementById("tabs");
   tabs.innerHTML = "";
   for (const cur of curs) {
     const b = document.createElement("button");
-    b.type = "button"; b.role = "tab"; b.textContent = `${SYM[cur] || ""} ${cur}`;
+    b.type = "button"; b.role = "tab"; b.textContent = cur === "JPY" ? "엔화" : "달러";
     b.setAttribute("aria-selected", cur === current);
     b.onclick = () => { current = cur; store.set("fx-tab", cur); render(); };
     tabs.appendChild(b);
@@ -347,20 +344,20 @@ function renderSummary(cur, c) {
     <h2>${title}</h2>
     <div class="price-big"><span class="price" id="priceNow">${won(cur, c.last)}</span>${cur === "JPY" ? '<span class="seg-cap"> (100엔)</span>' : ""}</div>
     ${chg}
-    ${pos <= 0.1 && span > 0 ? '<div><span class="near">지금 오늘 최저가 근처</span></div>' : ""}
+    ${pos <= 0.1 && span > 0 ? '<div><span class="near">오늘 최저가 근처</span></div>' : ""}
     ${c.prev_close ? `${segDonut(Math.min(Math.abs(d), 1), "전일 대비", (d >= 0 ? "+" : "") + d.toFixed(2) + "%")}
-    <div class="seg-cap">${d >= 0 ? "어제보다 비쌈" : "어제보다 쌈"} · 전일 ${won(cur, c.prev_close)}</div>` : ""}`;
+    <div class="seg-cap">전일 ${won(cur, c.prev_close)}</div>` : ""}`;
 
   const p120 = c.range120 ? c.range120.percentile : null;
   const g120 = p120 == null ? "" : `<div>${segDonut(p120, "최근 120일 위치", `${Math.round(p120 * 100)}%`)}
-      <span class="tag">120일 위치</span>
-      <div class="g-desc">낮을수록 싼 편<small>${won(cur, c.range120.low)} ~ ${won(cur, c.range120.high)}</small></div></div>`;
+      <span class="tag">최근 120일</span>
+      <div class="g-desc"><small>${won(cur, c.range120.low)} ~ ${won(cur, c.range120.high)}</small></div></div>`;
   const gToday = `<div>${segDonut(pos, "오늘 최저가보다", (c.last - c.low) * unit(cur) < 0.005 ? "최저가" : "+" + num(cur, c.last - c.low) + "원")}
-      <span class="tag">오늘 위치</span>
-      <div class="g-desc">파란 부분이 적을수록 최저가 근처<small>${won(cur, c.low)} ~ ${won(cur, c.high)}</small></div></div>`;
+      <span class="tag">오늘</span>
+      <div class="g-desc"><small>${won(cur, c.low)} ~ ${won(cur, c.high)}</small></div></div>`;
   document.getElementById("gauges2").innerHTML = `
-    <p class="card-title">위치 게이지</p>
-    <p class="card-sub">파란 부분이 적을수록 싼 편</p>
+    <p class="card-title">지금 위치</p>
+    <p class="card-sub">낮을수록 싸요</p>
     <div class="gauge-pair">${gToday}${g120}</div>`;
 }
 
@@ -374,17 +371,14 @@ function renderGlance(cur, c) {
   const pos = todayPos(c);
   const p120 = c.range120 ? c.range120.percentile : null;
   const cheapScore = p120 == null ? 1 - pos : (1 - pos) * 0.4 + (1 - p120) * 0.6;   // 1에 가까울수록 싼 편
-  const verdict = cheapScore >= 0.7 ? "지금은 싼 편이에요" : cheapScore >= 0.4 ? "보통 수준이에요" : "지금은 비싼 편이에요";
+  const verdict = cheapScore >= 0.7 ? "싼 편" : cheapScore >= 0.4 ? "보통" : "비싼 편";
   document.getElementById("glance").innerHTML = `
-    <p class="card-title">한눈에 보기</p>
-    <p class="card-sub">칸이 적을수록 싼 편</p>
-    <p class="blk-h">TODAY</p>
+    <p class="card-title">요약</p>
     <p class="blk-t">${verdict}</p>
-    <p class="blk-s">오늘 범위와 최근 120일 중 지금 위치</p>
-    <div class="sq-row"><span class="ic">${SYM[cur]}</span>${squares(pos)}<b>${Math.round(pos * 100)}%</b></div>
-    ${p120 == null ? "" : `<div class="sq-row"><span class="ic">${SYM[cur]}</span>${squares(p120, true)}<b>${Math.round(p120 * 100)}%</b></div>`}
-    <div class="blk-s" style="margin:4px 0 0">파랑: 오늘 범위 · 회색: 최근 120일</div>
-    <div class="stats">
+    <p class="blk-s">칸이 적을수록 싸요</p>
+    <div class="sq-row"><span class="ic">오늘</span>${squares(pos)}<b>${Math.round(pos * 100)}%</b></div>
+    ${p120 == null ? "" : `<div class="sq-row"><span class="ic">120일</span>${squares(p120, true)}<b>${Math.round(p120 * 100)}%</b></div>`}
+        <div class="stats">
       <div><div class="k">오늘 최저</div><div class="v down">${num(cur, c.low)}</div><div class="t">${hm(c.low_ts)}</div></div>
       <div><div class="k">오늘 최고</div><div class="v up">${num(cur, c.high)}</div><div class="t">${hm(c.high_ts)}</div></div>
       <div><div class="k">첫 고시</div><div class="v">${num(cur, c.open)}</div><div class="t">${hm(c.points[0][0])}</div></div>
@@ -398,8 +392,8 @@ const glowPlugin = {
     if (document.documentElement.dataset.theme !== "dark") return;
     const ctx = ch.ctx;
     ctx.save();
-    ctx.shadowColor = "rgba(91, 194, 242, 0.85)";
-    ctx.shadowBlur = args.index === 0 ? 14 : 6;
+    ctx.shadowColor = "rgba(91, 194, 242, 0.4)";
+    ctx.shadowBlur = args.index === 0 ? 5 : 0;
   },
   afterDatasetDraw(ch) {
     if (document.documentElement.dataset.theme === "dark") ch.ctx.restore();
@@ -422,7 +416,7 @@ const bubbleLabels = {
       let x = Math.min(Math.max(el.x - w / 2, ch.chartArea.left), ch.chartArea.right - w);
       const y = m.below ? el.y + 10 : el.y - h - 10;
       ctx.fillStyle = m.color;
-      ctx.beginPath(); ctx.roundRect(x, y, w, h, 10); ctx.fill();
+      ctx.beginPath(); ctx.roundRect(x, y, w, h, 6); ctx.fill();
       ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
       ctx.fillText(text, x + w / 2, y + h / 2 + 0.5);
       ctx.beginPath(); ctx.arc(el.x, el.y, 4, 0, Math.PI * 2);
@@ -516,7 +510,7 @@ function renderAlerts(cur, c) {
   const a = c.alerts || [];
   document.getElementById("alerts").innerHTML = a.length
     ? '<ul class="alerts">' + a.slice().reverse().map((x) => `<li><span>${hm(x.ts)}</span><b class="down">${won(cur, x.price)}</b></li>`).join("") + "</ul>"
-    : '<div class="empty">오늘은 아직 최저가 알림이 없습니다.</div>';
+    : '<div class="empty">아직 없어요</div>';
 }
 
 // 일별 변동폭 선 그래프 (최근 N일 + 오늘)
@@ -528,7 +522,7 @@ function renderHistory(cur, c) {
   if (c.points && c.points.length) days.push({ date: c.date, low: c.low, high: c.high, today: true });
   if (histChart) { histChart.destroy(); histChart = null; }
   if (days.length < 2 || !window.Chart) {
-    box.innerHTML = '<div class="empty">하루가 지나면 기록이 쌓입니다.</div>';
+    box.innerHTML = '<div class="empty">하루가 지나면 쌓여요</div>';
     return;
   }
   if (!document.getElementById("histChart")) box.innerHTML = '<div class="histwrap"><canvas id="histChart"></canvas></div>';
@@ -643,8 +637,16 @@ async function initLive() {
   } catch {}
   if (liveUrl) { pollLive(); setInterval(pollLive, 15_000); }
   if (liveIsServer) document.getElementById("footer").textContent =
-    "데이터: 하나은행 고시 매매기준율(네이버 증권). 서버가 15초마다 확인해 오늘 기록을 쌓습니다. 토스뱅크 외화통장은 매매기준율을 그대로 적용하므로 거의 같지만, 고시 시점에 따라 몇십 전 차이가 날 수 있습니다.";
+    "하나은행 매매기준율 (네이버 증권) · 서버가 15초마다 기록 · 토스와 고시 시점이 달라 몇십 전 차이가 날 수 있어요";
 }
+
+const svg = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+const ICON = {
+  bell: svg('<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>'),
+  belloff: svg('<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/><path d="M4 4l16 16"/>'),
+  moon: svg('<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>'),
+  sun: svg('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'),
+};
 
 // 브라우저 알림 (페이지가 열려 있을 때)
 const notifyOn = () => store.get("fx-notify") === "1" && "Notification" in window && Notification.permission === "granted";
@@ -656,25 +658,25 @@ function toast(msg) {
 }
 function paintNotifyBtn() {
   const b = document.getElementById("notifyBtn");
-  if (!("Notification" in window)) { b.textContent = "🔕"; b.title = "이 브라우저는 알림을 지원하지 않아요"; b.disabled = true; return; }
+  if (!("Notification" in window)) { b.innerHTML = ICON.belloff; b.title = "이 브라우저는 알림을 지원하지 않아요"; b.disabled = true; return; }
   const on = notifyOn();
-  b.textContent = on ? "🔔" : "🔕";
+  b.innerHTML = on ? ICON.bell : ICON.belloff;
   b.title = on ? "최저가 알림 켜짐 (누르면 끄기)" : "최저가 알림 꺼짐 (누르면 켜기)";
   b.setAttribute("aria-label", b.title);
   b.setAttribute("aria-pressed", on);
 }
 document.getElementById("notifyBtn").onclick = async () => {
-  if (notifyOn()) { store.set("fx-notify", "0"); paintNotifyBtn(); return toast("🔕 최저가 알림을 껐어요"); }
+  if (notifyOn()) { store.set("fx-notify", "0"); paintNotifyBtn(); return toast("최저가 알림을 껐어요"); }
   const p = await Notification.requestPermission();
   store.set("fx-notify", p === "granted" ? "1" : "0");
   paintNotifyBtn();
-  toast(notifyOn() ? "🔔 최저가 알림을 켰어요 (이 화면이 열려 있을 때)" : "알림 권한이 꺼져 있어요. 브라우저 설정에서 허용해 주세요");
+  toast(notifyOn() ? "최저가 알림을 켰어요 (이 화면이 열려 있을 때)" : "알림 권한이 꺼져 있어요. 브라우저 설정에서 허용해 주세요");
 };
 paintNotifyBtn();
 
 function paintThemeBtn() {
   const dark = document.documentElement.dataset.theme === "dark", b = document.getElementById("themeBtn");
-  b.textContent = dark ? "☀️ 라이트" : "🌙 다크";
+  b.innerHTML = dark ? ICON.sun + "라이트" : ICON.moon + "다크";
   b.setAttribute("aria-pressed", dark);
 }
 document.getElementById("themeBtn").onclick = () => {

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import re
 from html import escape
 
 from fxbuyer import extras, freeview, market
@@ -17,19 +18,18 @@ CSS = """
         --accent:#5bc2f2; --accent-2:#3b8fbf; --accent-soft:#15324a; --track:#26323f; --up:#f08c90; --down:#5bc2f2; --gray-2:#9aa8b5; }
 * { box-sizing:border-box; }
 body { margin:0; background:var(--bg); color:var(--text); font:15px/1.55 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",sans-serif; }
-.band { height:10px; background:linear-gradient(90deg,var(--accent),var(--accent-2)); }
-:root[data-theme="dark"] .band { box-shadow:0 0 18px rgba(91,194,242,.7); }
+.band { height:3px; background:var(--accent); }
 main { max-width:960px; margin:0 auto; padding:22px 16px 48px; }
 header { text-align:center; margin-bottom:18px; }
-h1 { margin:0; font-size:26px; font-weight:800; }
+h1 { margin:0; font-size:24px; font-weight:800; }
 .sub { color:var(--muted); font-size:12px; margin-top:4px; }
 a { color:var(--accent); }
 .modes { text-align:center; margin:-4px 0 20px; }
-.pills { display:inline-flex; gap:6px; background:var(--card); border:1px solid var(--line); border-radius:999px; padding:4px; }
-.pills a { color:var(--muted); font-weight:700; padding:8px 22px; border-radius:999px; text-decoration:none; font-size:15px; }
+.pills { display:inline-flex; gap:2px; background:var(--card); border:1px solid var(--line); border-radius:10px; padding:3px; }
+.pills a { color:var(--muted); font-weight:700; padding:7px 20px; border-radius:7px; text-decoration:none; font-size:15px; }
 .pills a.on { background:var(--accent); color:#fff; }
-:root[data-theme="dark"] .pills a.on { box-shadow:0 0 14px rgba(91,194,242,.55); }
-.card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:22px; margin-bottom:16px; }
+:root[data-theme="dark"] .pills a.on { box-shadow:0 0 6px rgba(91,194,242,.22); }
+.card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:22px; margin-bottom:16px; }
 .card-title { font-weight:800; font-size:16px; margin:0 0 2px; }
 .card-sub { color:var(--muted); font-size:12px; margin:0 0 14px; }
 .goals { display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:16px; }
@@ -38,9 +38,10 @@ a { color:var(--accent); }
 .ring { width:110px; flex:none; }
 .ring .v { font-size:18px; font-weight:800; fill:var(--text); }
 .ring .l { font-size:8px; fill:var(--muted); }
-:root[data-theme="dark"] .ring .arc { filter:drop-shadow(0 0 6px rgba(91,194,242,.65)); }
-.pill { display:inline-block; padding:2px 12px; border-radius:999px; font-size:12px; font-weight:700; color:#fff; background:var(--accent); }
-.pill.WAIT { background:var(--gray-2); } .pill.NORMAL { background:var(--accent-2); }
+:root[data-theme="dark"] .ring .arc { filter:drop-shadow(0 0 3px rgba(91,194,242,.35)); }
+.pill { display:inline-block; padding:1px 7px; border-radius:6px; font-size:12px; font-weight:700; color:var(--down);
+        background:var(--accent-soft); vertical-align:2px; margin-left:4px; }
+.pill.WAIT { color:var(--gray-2); background:var(--track); } .pill.NORMAL { color:var(--text); background:var(--track); }
 .big { font-size:26px; font-weight:800; letter-spacing:-.5px; font-variant-numeric:tabular-nums; margin-top:6px; }
 .small { font-size:12px; color:var(--muted); }
 .kv { display:grid; grid-template-columns:1fr auto; gap:4px 10px; font-size:13px; margin-top:14px; border-top:1px dashed var(--line); padding-top:12px; }
@@ -57,13 +58,13 @@ table { width:100%; border-collapse:collapse; font-size:13px; font-variant-numer
 th, td { padding:7px 4px; border-bottom:1px dashed var(--line); text-align:right; }
 th:first-child, td:first-child, th:nth-child(2), td:nth-child(2) { text-align:left; }
 th { color:var(--muted); font-weight:600; }
-.msg { background:var(--accent-soft); border-radius:12px; padding:10px 14px; margin-bottom:16px; font-size:14px; }
+.msg { background:var(--accent-soft); border-radius:10px; padding:10px 14px; margin-bottom:16px; font-size:14px; }
 .empty { color:var(--muted); text-align:center; padding:18px 0; }
 @media (max-width:640px) { form { grid-template-columns:1fr 1fr; } form button { grid-column:span 2; }
   header { padding-top:30px; } .theme { top:10px; } }
 .jump { display:flex; flex-wrap:wrap; justify-content:center; gap:6px; margin:-6px 0 18px; }
 .jump a { font-size:13px; font-weight:700; color:var(--text); text-decoration:none; background:var(--card);
-          border:1px solid var(--line); border-radius:999px; padding:6px 12px; }
+          border:1px solid var(--line); border-radius:8px; padding:6px 12px; }
 .jump a:hover { border-color:var(--accent); color:var(--accent); }
 .section-h { font-size:18px; font-weight:800; margin:26px 0 10px; }
 .tools { display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:16px; }
@@ -88,7 +89,7 @@ button.ghost { background:transparent; color:var(--muted); border:1px solid var(
 .meter .th { position:absolute; top:-3px; width:1px; height:16px; background:var(--line); border-left:1px dashed var(--muted); }
 .up { color:var(--up); } .down { color:var(--down); }
 .save { font-size:24px; font-weight:800; font-variant-numeric:tabular-nums; }
-.advice { white-space:pre-line; font-size:14px; background:var(--accent-soft); border-radius:12px; padding:12px 14px; margin-top:12px; }
+.advice { white-space:pre-line; font-size:14px; background:var(--accent-soft); border-radius:10px; padding:12px 14px; margin-top:12px; }
 .scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; }
 .scroll table { min-width:560px; }
 .recs { display:grid; }
@@ -98,20 +99,19 @@ button.ghost { background:transparent; color:var(--muted); border:1px solid var(
 .rec form { display:block; flex:none; }
 .rec button.ghost { padding:5px 10px; }
 .theme { position:absolute; top:18px; right:16px; background:var(--card); color:var(--text); border:1px solid var(--line);
-         padding:6px 12px; font-size:13px; border-radius:999px; }
+         padding:6px 10px; font-size:13px; border-radius:8px; display:inline-flex; align-items:center; gap:5px; }
+.theme svg { width:16px; height:16px; }
 main { position:relative; }
 .tabbar { display:none; }
 .goal-top .big { white-space:nowrap; font-size:clamp(22px, 6.4vw, 28px); }
 .goal-top > div:last-child { min-width:0; }
 @media (max-width:640px) { .ring { width:92px; } .goal-top { gap:12px; } }
 .week { display:flex; flex-wrap:wrap; gap:10px; align-items:center; justify-content:space-between;
-        background:var(--accent-soft); border-radius:14px; padding:12px 14px; margin-top:14px; }
+        background:var(--accent-soft); border-radius:10px; padding:12px 14px; margin-top:14px; }
 .week-amt { font-size:20px; font-weight:800; font-variant-numeric:tabular-nums; margin:2px 0; }
 .week .toss-btn { margin-top:0; }
 .toss-btn { display:inline-flex; align-items:center; gap:6px; margin-top:12px; background:#3182f6; color:#fff !important;
-            font-weight:700; font-size:15px; text-decoration:none; padding:11px 18px; border-radius:14px;
-            box-shadow:0 4px 14px rgba(49,130,246,.28); letter-spacing:-.2px; }
-.toss-btn span { font-size:18px; line-height:1; }
+            font-weight:700; font-size:15px; text-decoration:none; padding:11px 18px; border-radius:10px; letter-spacing:-.2px; }
 .toss-btn:active { transform:scale(.97); background:#1b64da; }
 .tp { max-width:420px; margin:0 auto; padding:28px 4px calc(110px + env(safe-area-inset-bottom)); }
 .tp-cap { color:var(--muted); font-size:14px; font-weight:600; }
@@ -144,21 +144,19 @@ main { position:relative; }
             border-top:1px solid var(--line); padding:6px 4px calc(6px + env(safe-area-inset-bottom)); }
   .tabbar a { flex:1; display:flex; flex-direction:column; align-items:center; gap:2px; text-decoration:none;
               color:var(--muted); font-size:10.5px; font-weight:700; padding:4px 0; border-radius:10px; }
-  .tabbar a span { font-size:20px; line-height:1.1; filter:grayscale(1); opacity:.7; }
+  .tabbar a svg { width:23px; height:23px; }
   .tabbar a.on { color:var(--accent); }
-  .tabbar a.on span { filter:none; opacity:1; }
-  :root[data-theme="dark"] .tabbar { box-shadow:0 -4px 18px rgba(0,0,0,.35); }
 }
 @media (max-width:640px) {
   body.tabbed [data-sec]:not(.tab-on), body.tabbed #tools { display:none !important; }
   body.tabbed .tools { margin-top:16px; }
   body.tabbed header { margin-bottom:10px; padding-top:4px; }
   body.tabbed .curpick { display:flex; justify-content:center; margin:0 0 12px; }
-  body.tabbed .curpick .pills { display:inline-flex; gap:6px; background:var(--card); border:1px solid var(--line);
-                                border-radius:999px; padding:4px; }
-  body.tabbed .curpick button { background:transparent; color:var(--muted); padding:8px 26px; border-radius:999px; font-size:15px; }
+  body.tabbed .curpick .pills { display:inline-flex; gap:2px; background:var(--card); border:1px solid var(--line);
+                                border-radius:10px; padding:3px; }
+  body.tabbed .curpick button { background:transparent; color:var(--muted); padding:7px 26px; border-radius:7px; font-size:15px; }
   body.tabbed .curpick button[aria-selected="true"] { background:var(--accent); color:#fff; }
-  :root[data-theme="dark"] body.tabbed .curpick button[aria-selected="true"] { box-shadow:0 0 14px rgba(91,194,242,.55); }
+  :root[data-theme="dark"] body.tabbed .curpick button[aria-selected="true"] { box-shadow:0 0 6px rgba(91,194,242,.22); }
   body.tabbed.cur-filter [data-cur]:not(.cur-on) { display:none !important; }
   body.tabbed header h1 { font-size:19px; }
   body.tabbed header .sub { display:none; }
@@ -169,13 +167,12 @@ main { position:relative; }
 }
 @media (display-mode: standalone) { main { padding-top:calc(22px + env(safe-area-inset-top)); } .band { display:none; } }
 .login { max-width:360px; margin:12vh auto 0; text-align:center; }
-.login img { width:84px; height:84px; border-radius:20px; box-shadow:0 8px 24px rgba(47,151,214,.35); }
+.login img { width:84px; height:84px; border-radius:20px; }
 .login form { display:grid; grid-template-columns:1fr; gap:10px; margin-top:20px; }
 .login input { font-size:17px; padding:12px 14px; text-align:center; }
 .login button { padding:13px; font-size:16px; }
 .err { color:var(--up); font-size:13px; margin-top:10px; }
-.brief { border:1px solid var(--accent); border-radius:14px; padding:12px 14px; margin:8px 0 12px; }
-:root[data-theme="dark"] .brief { box-shadow:0 0 14px rgba(91,194,242,.25); }
+.brief { border-left:3px solid var(--accent); padding:4px 0 4px 12px; margin:8px 0 14px; }
 .brief-h { font-weight:800; font-size:14px; margin-bottom:6px; }
 .brief-t { font-size:14px; line-height:1.7; }
 .tiles { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; margin:10px 0 4px; }
@@ -183,12 +180,12 @@ main { position:relative; }
 .tile b { display:block; font-size:18px; font-variant-numeric:tabular-nums; }
 .tile .small { display:block; }
 .verdict { display:grid; gap:10px; margin:6px 0 4px; }
-.verdict > div { background:var(--accent-soft); border-radius:12px; padding:10px 12px; font-size:14px; }
+.verdict > div { background:var(--accent-soft); border-radius:10px; padding:10px 12px; font-size:14px; }
 .events { list-style:none; padding:0; margin:6px 0 0; }
 .events li { display:flex; gap:10px; align-items:center; padding:6px 0; border-bottom:1px dashed var(--line); font-size:14px; }
-.dday { flex:none; min-width:44px; text-align:center; font-size:12px; font-weight:800; color:#fff; background:var(--accent);
-        border-radius:999px; padding:2px 8px; }
-.dday.hot { background:var(--up); }
+.dday { flex:none; min-width:44px; text-align:center; font-size:12px; font-weight:800; color:var(--down); background:var(--accent-soft);
+        border-radius:6px; padding:2px 6px; font-variant-numeric:tabular-nums; }
+.dday.hot { color:var(--up); background:color-mix(in srgb, var(--up) 15%, transparent); }
 .heads { display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:14px; margin-top:6px; }
 .heads ul { list-style:none; padding:0; margin:6px 0 0; }
 .heads li { padding:5px 0; border-bottom:1px dashed var(--line); font-size:13px; line-height:1.45; }
@@ -207,6 +204,21 @@ def _ring(frac: float, value: str, label: str) -> str:
             f'stroke="var(--track)" stroke-width="16"/>{arc}'
             f'<text x="60" y="63" text-anchor="middle" class="v">{escape(value)}</text>'
             f'<text x="60" y="77" text-anchor="middle" class="l">{escape(label)}</text></svg>')
+
+def _svg(d: str) -> str:
+    return (f'<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" '
+            f'stroke-linecap="round" stroke-linejoin="round">{d}</svg>')
+
+
+ICON = {
+    "plan": _svg('<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>'),
+    "world": _svg('<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.6 2.5 14.4 0 17M12 3.5c-2.5 2.6-2.5 14.4 0 17"/>'),
+    "calc": _svg('<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8.5 12h.01M12 12h.01M15.5 12h.01M8.5 16h.01M12 16h.01M15.5 16h.01"/>'),
+    "alerts": _svg('<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>'),
+    "report": _svg('<path d="M4 20h16M7 16v-5M12 16V7M17 16v-8"/>'),
+    "moon": _svg('<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>'),
+    "sun": _svg('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'),
+}
 
 
 def _goal_card(g: dict) -> str:
@@ -227,17 +239,17 @@ def _goal_card(g: dict) -> str:
         q = f'cur={cur}&f={g["buy_foreign"]:.2f}&krw={g["buy_krw"]:.0f}'
         week = (f'<div class="week"><div><div class="small">이번 주 남은 권장 금액</div>'
                 f'<div class="week-amt">{g["buy_krw"]:,.0f}원 <span class="small">≈ {fx(g["buy_foreign"])}</span></div>'
-                f'<div class="small">오늘 최저가 신호가 오면 텔레그램으로 알려드려요</div></div>'
-                f'<a class="toss-btn" href="/go/toss?{q}">토스에서 환전하기 <span>›</span></a></div>')
+                f'<div class="small">최저가 신호가 오면 텔레그램으로 알려요</div></div>'
+                f'<a class="toss-btn" href="/go/toss?{q}">토스에서 환전</a></div>')
     elif g["buy_krw"] is not None:
-        week = '<div class="week"><div class="small">이번 주 권장 금액을 모두 환전했어요 ✅</div></div>'
+        week = '<div class="week"><div class="small">이번 주 몫은 다 샀어요</div></div>'
     else:
-        week = '<div class="week"><div class="small">목표 금액이 설정되지 않았어요</div></div>'
+        week = '<div class="week"><div class="small">목표 금액이 없어요</div></div>'
     kind = (f'월 예산 {g["monthly_krw"]:,.0f}원' if g["type"] == "invest" and g.get("monthly_krw")
             else f'출발일 {g.get("deadline") or "미정"}')
     rows = [
-        ("판단 점수", f'{g["score"]:+.2f} (기본의 {g["mult"]}배)'),
-        ("과거 환율 위치", f'최근 120일 하위 {g["percentile"] * 100:.0f}%'),
+        ("점수", f'{g["score"]:+.2f} (기본 ×{g["mult"]})'),
+        ("120일 위치", f'하위 {g["percentile"] * 100:.0f}%'),
         ("지금 환율", fmt(cur, g["rate"])),
     ]
     kv = "".join(f"<span>{escape(k)}</span><b>{escape(v)}</b>" for k, v in rows)
@@ -251,15 +263,15 @@ def _goal_card(g: dict) -> str:
     </section>"""
 
 
-JUMP = [("plan", "📋 계획"), ("world", "🌏 정세"), ("calc", "🧮 계산기"), ("alerts", "🎯 목표 알림"), ("move", "⚡ 오늘 변동"),
-        ("report", "📊 월간 리포트"), ("leftover", "🧳 남은 엔화"), ("history", "📝 기록")]
+JUMP = [("plan", "계획"), ("world", "정세"), ("calc", "계산기"), ("alerts", "목표 알림"), ("move", "오늘 변동"),
+        ("report", "월간 리포트"), ("leftover", "남은 엔화"), ("history", "기록")]
 CUR_KO = {"USD": "달러", "JPY": "엔"}
 
 
 def _calc_card(x: dict) -> str:
     data = json.dumps({"rates": x["current"], "avg": x["avg"]}).replace("</", "<\\/")
-    return f"""<section class="card" id="calc"><p class="card-title">🧮 환율 계산기</p>
-      <p class="card-sub">여행 중 가격표나 주식 금액을 바로 원화로. 지금 환율과 내가 산 평균가로 계산해요.</p>
+    return f"""<section class="card" id="calc"><p class="card-title">계산기</p>
+      <p class="card-sub">지금 환율과 내 평균가로 원화 환산</p>
       <form onsubmit="return false"><input id="calc-amt" inputmode="decimal" placeholder="예: 3500" autocomplete="off">
         <select id="calc-cur"><option value="JPY">엔</option><option value="USD">달러</option><option value="KRW">원</option></select></form>
       <div class="calc-out" id="calc-out"><span class="small">금액을 입력하세요</span></div>
@@ -282,10 +294,10 @@ def _alerts_card(x: dict) -> str:
         for i, a in enumerate(x["alerts"], 1))
     cur = x["current"]
     ph = lambda c: (f'{cur[c] * (100 if c == "JPY" else 1):,.0f}' if cur.get(c) else "")  # noqa: E731
-    warn = "" if x["telegram"] else '<div class="note">⚠️ 텔레그램이 아직 연결되지 않아 알림이 가지 않습니다.</div>'
-    return f"""<section class="card" id="alerts"><p class="card-title">🎯 목표 환율 알림</p>
-      <p class="card-sub">이 가격이 되면 텔레그램으로 한 번 알려드려요. 엔화는 100엔 기준으로 입력.</p>
-      {f'<ul class="list">{items}</ul>' if items else '<div class="empty" style="padding:6px 0 14px">설정된 알림이 없습니다.</div>'}
+    warn = "" if x["telegram"] else '<div class="note">텔레그램이 연결되지 않아 알림이 가지 않아요.</div>'
+    return f"""<section class="card" id="alerts"><p class="card-title">목표 환율 알림</p>
+      <p class="card-sub">도달하면 텔레그램으로 한 번 알려요 (엔화는 100엔 기준)</p>
+      {f'<ul class="list">{items}</ul>' if items else '<div class="empty" style="padding:6px 0 14px">없어요</div>'}
       <form method="post" action="/plan/alert"><input type="hidden" name="action" value="add">
         <select name="cur"><option value="JPY">엔화</option><option value="USD">달러</option></select>
         <input name="rate" inputmode="decimal" required placeholder="예: {ph('JPY') or '900'} (지금)">
@@ -310,10 +322,10 @@ def _move_card(x: dict) -> str:
                  f'<i style="left:{left:.1f}%;width:{w:.1f}%;background:{color}"></i></div>'
                  f'<span class="{"up" if chg >= 0 else "down"}"><b>{chg:+.2f}%</b></span></div>'
                  f'<div class="small" style="margin:2px 0 0 54px">지금 {escape(fmt(c, p))} · 전일 {escape(fmt(c, prev))}</div></div>')
-    return f"""<section class="card" id="move"><p class="card-title">⚡ 오늘 변동</p>
-      <p class="card-sub">전일 대비 ±{pct:g}%(점선)를 넘을 때마다 뉴스 요약과 함께 텔레그램 알림</p>
+    return f"""<section class="card" id="move"><p class="card-title">오늘 변동</p>
+      <p class="card-sub">점선(±{pct:g}%)을 넘으면 텔레그램 알림</p>
       <div class="move">{rows}</div>
-      <div class="note">급등 땐 계획 금액만 나눠서, 급락 땐 오늘 최저가 신호를 기다려 보세요.</div></section>"""
+</section>"""
 
 
 def _report_card(x: dict) -> str:
@@ -322,7 +334,7 @@ def _report_card(x: dict) -> str:
     sel = (f'<form method="get" action="/plan#report" class="row"><select name="month" onchange="this.form.submit()">{opts}</select>'
            '<noscript><button>보기</button></noscript></form>')
     if not r["items"]:
-        body = '<div class="empty">이 달에는 환전 기록이 없습니다.</div>'
+        body = '<div class="empty">이 달은 기록이 없어요</div>'
     else:
         trs = ""
         for it in r["items"]:
@@ -337,8 +349,8 @@ def _report_card(x: dict) -> str:
                  f'<div class="small" style="margin-bottom:12px">그달 평균 환율 대비 {escape(extras.won(r["save_mean"]))}</div>') if has else ""
         body = (total + '<div class="scroll"><table><tr><th>통화</th><th>횟수</th><th>환전</th><th>내 평균</th>'
                 f'<th>1일 대비</th><th>월평균 대비</th></tr>{trs}</table></div>')
-    return f"""<section class="card wide" id="report"><p class="card-title">📊 월간 절약 리포트</p>
-      <p class="card-sub">나눠 사서 얼마나 아꼈는지. 매달 1일 09시에 지난달 결과가 텔레그램으로도 옵니다.</p>
+    return f"""<section class="card wide" id="report"><p class="card-title">월간 리포트</p>
+      <p class="card-sub">나눠 사서 아낀 금액 · 매달 1일 텔레그램으로도 와요</p>
       {sel}<div style="margin-top:12px">{body}</div></section>"""
 
 
@@ -348,31 +360,38 @@ def _leftover_card(x: dict) -> str:
     adv = f'<div class="advice">{escape(x["leftover_advice"])}</div>' if x.get("leftover_advice") else ""
     clear = ('<form method="post" action="/plan/leftover" style="margin-top:8px"><input type="hidden" name="amount" value="0">'
              '<button class="ghost">다 썼어요 (지우기)</button></form>') if amt else ""
-    return f"""<section class="card" id="leftover" data-cur="JPY"><p class="card-title">🧳 여행 후 남은 엔화</p>
-      <p class="card-sub">보관할지 원화로 되팔지 알려드리고, 엔화가 비쌀 때(최근 120일 상위 20%) 주 1회 알림을 보내요.</p>
+    return f"""<section class="card" id="leftover" data-cur="JPY"><p class="card-title">여행 후 남은 엔화</p>
+      <p class="card-sub">보관할지 되팔지 판단 · 엔화가 비쌀 때 주 1회 알림</p>
       <form method="post" action="/plan/leftover"><input name="amount" inputmode="numeric" required placeholder="남은 엔화 예: 30000" value="{amt}">
         <button>판단 받기</button></form>{adv}{clear}</section>"""
 
 
+_EMOJI = re.compile("[\U0001F300-\U0001FAFF\u2600-\u27BF\uFE0F]+\\s*")
+
+
+def _strip_emoji(t: str) -> str:
+    return _EMOJI.sub("", t).strip()
+
+
 def _brief_line(line: str) -> str:
-    """💵 줄은 달러, 💴 줄은 엔화 화면에만, 나머지는 둘 다."""
+    """💵 줄은 달러, 💴 줄은 엔화 화면에만, 나머지는 둘 다. 화면에는 이모지를 빼고 표시."""
     cur = "USD" if line.startswith("💵") else ("JPY" if line.startswith("💴") else "USD JPY")
-    return f'<div data-cur="{cur}">{escape(line)}</div>'
+    return f'<div data-cur="{cur}">{escape(_strip_emoji(line))}</div>'
 
 
 def _briefing(plan: dict) -> str:
     b = plan.get("briefing") or {}
     if not b.get("text"):
         return ""
-    src = "Gemini 무료 AI가 작성" if b.get("source") == "gemini" else "자동 요약 (AI 키 없음)"
-    return (f'<div class="brief"><div class="brief-h">🤖 오늘의 브리핑 <span class="small">{src}</span></div>'
+    src = "Gemini" if b.get("source") == "gemini" else "자동 요약"
+    return (f'<div class="brief"><div class="brief-h">오늘의 브리핑 <span class="small">{src}</span></div>'
             f'<div class="brief-t">{"".join(_brief_line(l) for l in b["text"].splitlines())}</div></div>')
 
 
 def _world_card(plan: dict, upd: str) -> str:
     """🌏 국제 정세: 종합 판단 · 시장 지표 · 금리 일정 · 헤드라인."""
     claude = plan.get("news_mode") == "claude"
-    mode = "Claude 뉴스 분석" if claude else "무료 분석 (시장 지표 + 뉴스 키워드 + 금리 일정)"
+    mode = "Claude 뉴스 분석" if claude else "시장 지표·뉴스·금리 일정"
     verdict = ""
     for c, o in plan["outlooks"].items():
         drivers = " · ".join(escape(d) for d in o.get("drivers", []))
@@ -394,7 +413,7 @@ def _world_card(plan: dict, upd: str) -> str:
                      f'{" · " + escape(e["note"]) if e["note"] else ""}</span></li>' for e in evs)
         ev += "".join(f'<li data-cur="{c}" class="small">2주 안에 {"달러" if c == "USD" else "엔화"} 관련 금리 결정이 없어요.</li>'
                       for c in ("USD", "JPY") if not any(c in e["currencies"] for e in evs))
-        ev = f'<ul class="events">{ev}</ul><div class="note">발표 전날 18시에 텔레그램으로 알려드려요. 발표 전후엔 나눠서 환전하세요.</div>'
+        ev = f'<ul class="events">{ev}</ul><div class="note">전날 18시에 텔레그램으로 알려요</div>'
     elif w.get("calendar_count"):
         ev = '<div class="small">2주 안에 예정된 금리 결정이 없어요.</div>'
     else:
@@ -408,17 +427,16 @@ def _world_card(plan: dict, upd: str) -> str:
             t = escape(i["title"])
             lis += (f'<li><a href="{escape(i["link"])}" target="_blank" rel="noopener noreferrer">{t}</a></li>'
                     if i.get("link") else f"<li>{t}</li>")
-        heads += (f'<div data-cur="{c}"><b>{"💵 달러" if c == "USD" else "💴 엔화"}</b> '
+        heads += (f'<div data-cur="{c}"><b>{"달러" if c == "USD" else "엔화"}</b> '
                   f'<span class="small">키워드 강세 {h.get("up", 0)} · 약세 {h.get("down", 0)}</span>'
                   f'<ul>{lis or "<li class=small>헤드라인 없음</li>"}</ul></div>')
     return (f'<section class="card" id="world" style="margin-top:16px;scroll-margin-top:12px">'
-            f'<p class="card-title">🌏 국제 정세</p>'
-            f'<p class="card-sub">{escape(mode)} · 점수 +는 외화가 오를 전망(빨리 사는 게 유리) · '
-            f'최종 점수에 {plan["news_weight"]:.0%} 반영 · 계산 {upd}</p>'
+            f'<p class="card-title">국제 정세</p>'
+            f'<p class="card-sub">{escape(mode)} · 점수가 +면 외화가 오를 전망 · 판단에 {plan["news_weight"]:.0%} 반영 · {upd}</p>'
             f'{_briefing(plan)}<div class="verdict">{verdict}</div>'
-            f'<p class="sub-h">📈 시장 지표</p>{tiles}'
-            f'<p class="sub-h">📅 금리 결정 일정 (2주)</p>{ev}'
-            f'<p class="sub-h">📰 오늘의 환율 뉴스</p><div class="heads">{heads}</div></section>')
+            f'<p class="sub-h">시장 지표</p>{tiles}'
+            f'<p class="sub-h">금리 결정 (2주 안)</p>{ev}'
+            f'<p class="sub-h">뉴스</p><div class="heads">{heads}</div></section>')
 
 
 def _tools(x: dict | None) -> str:
@@ -428,7 +446,7 @@ def _tools(x: dict | None) -> str:
             + _calc_card(x) + _alerts_card(x) + _move_card(x) + _leftover_card(x) + _report_card(x) + "</div>")
 
 
-TABS = [("plan", "📋", "계획"), ("world", "🌏", "정세"), ("calc", "🧮", "계산기"), ("alerts", "🎯", "알림"), ("report", "📊", "리포트")]
+TABS = [("plan", "계획"), ("world", "정세"), ("calc", "계산기"), ("alerts", "알림"), ("report", "리포트")]
 
 APP_JS = """<script>
 (function(){
@@ -540,7 +558,7 @@ def toss_page(cur: str, foreign: str, krw: str) -> str:
                  f'<div class="tp-amt">{k:,}원</div><div class="tp-sub">≈ {escape(amt)}</div>'
                  f'<button class="tp-copy" id="copy" data-v="{k}">금액 복사</button></div>')
     body += ('<ol class="tp-steps"><li>토스에서 외화통장을 열어요</li><li>환전을 누르고 금액을 붙여넣어요</li>'
-             '<li>환전 후 텔레그램 알림의 [✅ 환전했어요]를 눌러 기록해요</li></ol></div>'
+             '<li>환전 후 텔레그램 알림의 [환전했어요]를 눌러 기록해요</li></ol></div>'
              '<div class="tp-bottom"><a class="tp-go" id="open" href="supertoss://">토스 앱 열기</a>'
              '<div class="tp-alt">앱이 안 열리면 <a href="https://toss.im">toss.im</a></div></div>')
     js = """<script>(function(){
@@ -573,7 +591,7 @@ def _app_chrome() -> str:
                '<span id="install-txt"></span>'
                '<button id="install-go" style="display:none;padding:7px 12px">설치</button>'
                '<button class="x" id="install-x" aria-label="닫기">✕</button></div>')
-    tabbar = ('<nav class="tabbar">' + "".join(f'<a href="#{k}" data-tab="{k}"><span>{i}</span>{t}</a>' for k, i, t in TABS) + "</nav>")
+    tabbar = ('<nav class="tabbar">' + "".join(f'<a href="#{k}" data-tab="{k}">{ICON[k]}{t}</a>' for k, t in TABS) + "</nav>")
     logout = ('<form class="logout" id="logout" method="post" action="/plan/logout">'
               '<button class="ghost">로그아웃</button></form>')
     return install, tabbar + logout + APP_JS
@@ -582,14 +600,15 @@ def _app_chrome() -> str:
 def render(plan: dict | None, cfg, error: str | None, msg: str, ext: dict | None = None) -> str:
     head = _head("내 환전 계획")
     install, tail = _app_chrome()
-    top = ('<button class="theme" id="themeBtn" type="button">🌙 다크</button>'
+    top = ('<button class="theme" id="themeBtn" type="button"></button>'
            '<script>(function(){var b=document.getElementById("themeBtn"),r=document.documentElement;'
-           'function p(){b.textContent=r.dataset.theme==="dark"?"☀️ 라이트":"🌙 다크";}p();'
+           f'var S={json.dumps(ICON["sun"])},M={json.dumps(ICON["moon"])};'
+           'function p(){b.innerHTML=r.dataset.theme==="dark"?S+"라이트":M+"다크";}p();'
            'b.onclick=function(){r.dataset.theme=r.dataset.theme==="dark"?"light":"dark";'
            'try{localStorage.setItem("fx-theme2",r.dataset.theme);}catch(e){}p();};})();</script>'
-           '<header><h1>내 환전 계획</h1><div class="sub">과거 환율 위치 + 뉴스 분석 + 원금 기준</div></header>'
-           '<nav class="modes"><div class="pills"><a href="/">📈 실시간 환율</a>'
-           '<a class="on" href="/plan" aria-current="page">🧭 반자동 환전</a></div></nav>')
+           '<header><h1>내 환전 계획</h1><div class="sub">환율 위치 · 정세 · 원금 기준</div></header>'
+           '<nav class="modes"><div class="pills"><a href="/">실시간 환율</a>'
+           '<a class="on" href="/plan" aria-current="page">환전 계획</a></div></nav>')
     top += '<nav class="jump">' + "".join(f'<a href="#{k}">{v}</a>' for k, v in JUMP) + "</nav>" + install
     if msg:
         top += f'<div class="msg">{escape(msg)}</div>'
@@ -601,7 +620,7 @@ def render(plan: dict | None, cfg, error: str | None, msg: str, ext: dict | None
     upd = dt.datetime.fromtimestamp(plan["updated"], KST).strftime("%m/%d %H:%M")
     curs = [c for c in ("USD", "JPY") if any(g["currency"] == c for g in plan["goals"])]
     pick = ('<div class="curpick" id="curpick"><div class="pills" role="tablist">'
-            + "".join(f'<button type="button" role="tab" data-cur-btn="{c}">{"$ USD" if c == "USD" else "¥ JPY"}</button>'
+            + "".join(f'<button type="button" role="tab" data-cur-btn="{c}">{"달러" if c == "USD" else "엔화"}</button>'
                       for c in curs) + "</div></div>") if len(curs) > 1 else ""
     goals = pick + '<div class="goals" id="plan">' + "".join(_goal_card(g) for g in plan["goals"]) + "</div>"
 
@@ -628,9 +647,9 @@ def render(plan: dict | None, cfg, error: str | None, msg: str, ext: dict | None
     recs = "".join(rec(p) for p in purchases)
     recs += "".join(f'<div class="empty" data-cur="{c}">{"달러" if c == "USD" else "엔화"} 환전 기록이 아직 없어요.</div>'
                     for c in ("USD", "JPY") if purchases and not any(p["currency"] == c for p in purchases))
-    table = ('<section class="card" id="history" style="margin-top:16px"><p class="card-title">📝 환전 기록</p>'
+    table = ('<section class="card" id="history" style="margin-top:16px"><p class="card-title">환전 기록</p>'
              '<p class="card-sub">최근 50건</p>'
-             + (f'<div class="recs">{recs}</div>' if purchases else '<div class="empty">아직 기록이 없습니다.</div>')
+             + (f'<div class="recs">{recs}</div>' if purchases else '<div class="empty">아직 기록이 없어요</div>')
              + "</section>")
     # 계획 탭 순서: 목표 카드 → 환전 기록 → (생활 도구 안의) 여행 후 남은 엔화
     return head + top + goals + table + news_card + _tools(ext) + tail + "</main></body></html>"
