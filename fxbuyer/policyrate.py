@@ -1,7 +1,7 @@
 """미국·한국·일본 기준금리 (네이버 증권 '기준금리', 키 불필요).
 
 - 채팅 '금리': 지금 기준금리 · 마지막 결정(인상/인하/동결) · 다음 발표일
-- 알림: 새 결정에서 금리가 바뀌면 (동결은 알리지 않음)
+- 알림: 새 결정이 나오면 (인상·인하·동결 모두)
 공식 API가 아니라 가끔 실패할 수 있음 → 실패한 나라만 빠짐.
 """
 from __future__ import annotations
@@ -95,21 +95,25 @@ def rate_text(snap: dict[str, dict]) -> str:
     if us and kr:
         gap = us["rate"] - kr["rate"]
         lines.append(f"한·미 금리 차 {abs(gap):.2f}%p ({'미국' if gap > 0 else '한국'}이 높음)" if gap else "한·미 금리 같음")
-    lines.append("금리가 바뀌면 바로 알려드려요.")
+    lines.append("새 결정이 나오면 (동결 포함) 바로 알려드려요.")
     return "\n".join(lines)
 
 
 def change_alert(seen: dict, snap: dict[str, dict]) -> list[str]:
-    """새 결정이 나와 금리가 바뀌었으면 알림 문구. seen(state)에 마지막 값을 기억한다.
+    """새 결정(발표일이 바뀜)이 나오면 알림 문구 — 인상·인하·동결 모두. seen(state)에 마지막 값을 기억한다.
     처음 보는 나라는 기억만 하고 알리지 않음 (설치 직후 옛 결정으로 알림이 가지 않게)."""
     msgs = []
     for code, it in snap.items():
         old = seen.get(code)
         seen[code] = {"rate": it["rate"], "at": it["at"]}
-        if not old or old.get("at") == it["at"] or abs(old.get("rate", it["rate"]) - it["rate"]) < 1e-9:
+        if not old or str(old.get("at", ""))[:10] == it["at"][:10]:  # 같은 날 자료 수정은 새 결정 아님
             continue
-        diff = it["rate"] - old["rate"]
+        diff = round(it["rate"] - old.get("rate", it["rate"]), 2)
         name, up, down = BANKS[code]
-        msgs.append(f"🏦 {name} 기준금리 {_word(round(diff, 2))}: {old['rate']:.2f}% → {it['rate']:.2f}%\n"
-                    f"{up if diff > 0 else down} · 다음 결정 {_md(it['next'])}")
+        if diff:
+            msgs.append(f"🏦 {name} 기준금리 {_word(diff)}: {old['rate']:.2f}% → {it['rate']:.2f}%\n"
+                        f"{up if diff > 0 else down} · 다음 결정 {_md(it['next'])}")
+        else:
+            msgs.append(f"🏦 {name} 기준금리 동결: {it['rate']:.2f}% 유지\n"
+                        f"시장 예상대로면 환율 영향은 작아요 · 다음 결정 {_md(it['next'])}")
     return msgs

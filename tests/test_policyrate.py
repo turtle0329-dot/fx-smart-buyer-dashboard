@@ -34,7 +34,8 @@ def test_change_alert():
     assert P.change_alert(seen, old) == [] and seen["USA"]["rate"] == 4.0   # 처음엔 기억만
     assert P.change_alert(seen, old) == []                                   # 같은 결정
     hold = {"USA": P.parse("USA", _res("4.00", "0", "UNCHANGED", "2026-12-10T04:00:00+09:00", "20270128"))}
-    assert P.change_alert(seen, hold) == []                                  # 동결은 알리지 않음
+    m = P.change_alert(seen, hold)                                           # 동결도 알림
+    assert len(m) == 1 and "미국 기준금리 동결: 4.00% 유지" in m[0] and "다음 결정 1/28" in m[0]
     cut = {"USA": P.parse("USA", _res("3.75", "0.25", "FALLING", "2027-01-28T04:00:00+09:00", "20270318"))}
     m = P.change_alert(seen, cut)
     assert len(m) == 1 and "미국 기준금리 0.25%p 인하: 4.00% → 3.75%" in m[0] and "달러 약세" in m[0]
