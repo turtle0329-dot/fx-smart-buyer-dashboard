@@ -25,8 +25,8 @@ h1 { margin:0; font-size:24px; font-weight:800; }
 .sub { color:var(--muted); font-size:12px; margin-top:4px; }
 a { color:var(--accent); }
 .modes { text-align:center; margin:-4px 0 20px; }
-.pills { display:inline-flex; gap:2px; background:var(--card); border:1px solid var(--line); border-radius:10px; padding:3px; }
-.pills a { color:var(--muted); font-weight:700; padding:7px 20px; border-radius:7px; text-decoration:none; font-size:15px; }
+.pills { display:inline-flex; gap:2px; background:var(--card); border:1px solid var(--line); border-radius:999px; padding:4px; }
+.pills a { color:var(--muted); font-weight:700; padding:7px 20px; border-radius:999px; text-decoration:none; font-size:15px; }
 .pills a.on { background:var(--accent); color:#fff; }
 :root[data-theme="dark"] .pills a.on { box-shadow:0 0 6px rgba(91,194,242,.22); }
 .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:22px; margin-bottom:16px; }
@@ -153,8 +153,8 @@ main { position:relative; }
   body.tabbed header { margin-bottom:10px; padding-top:4px; }
   body.tabbed .curpick { display:flex; justify-content:center; margin:0 0 12px; }
   body.tabbed .curpick .pills { display:inline-flex; gap:2px; background:var(--card); border:1px solid var(--line);
-                                border-radius:10px; padding:3px; }
-  body.tabbed .curpick button { background:transparent; color:var(--muted); padding:7px 26px; border-radius:7px; font-size:15px; }
+                                border-radius:999px; padding:4px; }
+  body.tabbed .curpick button { background:transparent; color:var(--muted); padding:7px 26px; border-radius:999px; font-size:15px; }
   body.tabbed .curpick button[aria-selected="true"] { background:var(--accent); color:#fff; }
   :root[data-theme="dark"] body.tabbed .curpick button[aria-selected="true"] { box-shadow:0 0 6px rgba(91,194,242,.22); }
   body.tabbed.cur-filter [data-cur]:not(.cur-on) { display:none !important; }
