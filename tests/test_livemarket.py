@@ -23,5 +23,8 @@ def test_world_card_live_tiles():
     macro = {"items": {"USDJPY": {"name": "엔/달러", "kind": "pct", "cur": "JPY", "desc": "오르면 엔화 약세",
                                   "last": 151.23, "ts": 1_765_000_000, "day": 0.41, "hour": -0.1, "spark": [150, 151, 151.2]}}}
     h = plan_page._live_tiles(macro)
-    assert "151.23" in h and "오늘 +0.41%" in h and "1시간 -0.10%" in h and "<polyline" in h and 'data-cur="JPY"' in h
+    assert "151.23" in h and "오늘 +0.41%" in h and "<polyline" in h and 'data-cur="JPY"' in h
     assert "불러오는 중" in plan_page._live_tiles(None)
+    both = plan_page._live_tiles(macro, {"USDJPY": {"name": "엔/달러", "desc": "", "kind": "pct", "last": 151.0, "chg5": 0.8},
+                                         "VIX": {"name": "VIX", "desc": "", "kind": "pct", "last": 15.0, "chg5": -2.0}})
+    assert both.count('class="tile"') == 2 and "5일 +0.80%" in both and "5일 -2.00%" in both

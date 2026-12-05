@@ -49,7 +49,7 @@ a { color:var(--accent); }
 [data-theme="dark"] .pill.WAIT { color:#f2a04e; background:#352617; }
 .big { font-size:26px; font-weight:800; letter-spacing:-.5px; font-variant-numeric:tabular-nums; margin-top:6px; }
 .small { font-size:12px; color:var(--muted); }
-.kv { display:grid; grid-template-columns:1fr auto; gap:4px 10px; font-size:13px; margin-top:14px; border-top:1px dashed var(--line); padding-top:12px; }
+.kv { display:grid; grid-template-columns:1fr auto; gap:4px 10px; font-size:13px; margin-top:14px; border-top:1px solid var(--line); padding-top:12px; }
 .kv span:nth-child(odd) { color:var(--muted); }
 .kv b { font-variant-numeric:tabular-nums; }
 .bar { height:8px; border-radius:99px; background:var(--track); overflow:hidden; margin-top:4px; }
@@ -60,7 +60,7 @@ label { font-size:12px; color:var(--muted); display:grid; gap:4px; }
 input, select { font:inherit; padding:8px 10px; border-radius:10px; border:1px solid var(--line); background:var(--bg); color:var(--text); width:100%; }
 button { font:inherit; font-weight:700; border:0; border-radius:10px; padding:9px 16px; background:var(--accent); color:#fff; cursor:pointer; }
 table { width:100%; border-collapse:collapse; font-size:13px; font-variant-numeric:tabular-nums; }
-th, td { padding:7px 4px; border-bottom:1px dashed var(--line); text-align:right; }
+th, td { padding:7px 4px; border-bottom:1px solid var(--line); text-align:right; }
 th:first-child, td:first-child, th:nth-child(2), td:nth-child(2) { text-align:left; }
 th { color:var(--muted); font-weight:600; }
 .msg { background:var(--accent-soft); border-radius:10px; padding:10px 14px; margin-bottom:16px; font-size:14px; }
@@ -83,7 +83,7 @@ th { color:var(--muted); font-weight:600; }
 .calc-out { margin-top:12px; font-size:14px; line-height:1.7; min-height:3.4em; }
 .calc-out b { font-size:22px; font-weight:800; font-variant-numeric:tabular-nums; }
 .list { list-style:none; padding:0; margin:0 0 12px; }
-.list li { display:flex; justify-content:space-between; align-items:center; padding:7px 0; border-bottom:1px dashed var(--line); font-size:14px; }
+.list li { display:flex; justify-content:space-between; align-items:center; padding:7px 0; border-bottom:1px solid var(--line); font-size:14px; }
 .list form { display:inline; }
 button.ghost { background:transparent; color:var(--muted); border:1px solid var(--line); padding:4px 10px; font-size:12px; }
 .up { color:var(--up); } .down { color:var(--down); }
@@ -98,7 +98,7 @@ button.ghost { background:transparent; color:var(--muted); border:1px solid var(
 .scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; }
 .scroll table { min-width:560px; }
 .recs { display:grid; }
-.rec { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:10px 0; border-bottom:1px dashed var(--line); }
+.rec { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:10px 0; border-bottom:1px solid var(--line); }
 .rec b { font-size:16px; font-variant-numeric:tabular-nums; }
 .rec-krw { color:var(--muted); font-size:14px; margin-left:4px; font-variant-numeric:tabular-nums; }
 .rec form { display:block; flex:none; }
@@ -180,6 +180,8 @@ main { position:relative; }
   body.tabbed .curtog button[aria-selected="true"] { background:var(--accent); color:#fff; }
   body.tabbed.cur-filter [data-cur]:not(.cur-on) { display:none !important; }
   body.tabbed header h1 { font-size:19px; }
+  body.tabbed.cur-filter .hl-cur { display:none; }
+  body.tabbed #world > .card-title, body.tabbed #report > .card-title { display:none; }
   body.tabbed header .sub { display:none; }
   body.tabbed .modes { margin:0 0 12px; }
   body.tabbed .modes .pills { padding:3px; }
@@ -194,9 +196,6 @@ main { position:relative; }
 .login input { font-size:17px; padding:12px 14px; text-align:center; }
 .login button { padding:13px; font-size:16px; }
 .err { color:var(--up); font-size:13px; margin-top:10px; }
-.brief { border-left:3px solid var(--accent); padding:4px 0 4px 12px; margin:8px 0 14px; }
-.brief-h { font-weight:800; font-size:14px; margin-bottom:6px; }
-.brief-t { font-size:14px; line-height:1.7; }
 .tiles { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; margin:10px 0 4px; }
 .tile { background:var(--bg); border-radius:12px; padding:10px 12px; }
 .tile b { display:block; font-size:18px; font-variant-numeric:tabular-nums; }
@@ -209,15 +208,17 @@ main { position:relative; }
 .live-tiles .small { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .spark polyline { fill:none; stroke:var(--accent); stroke-width:1.6; stroke-linejoin:round; stroke-linecap:round; }
 .verdict { display:grid; gap:10px; margin:6px 0 4px; }
-.verdict > div { background:var(--accent-soft); border-radius:10px; padding:10px 12px; font-size:14px; }
+.verdict > div { background:var(--accent-soft); border-radius:14px; padding:14px 16px; font-size:14px; line-height:1.6; }
+.verdict > div > b { display:block; font-size:16px; margin-bottom:4px; }
+.verdict p { margin:0; } .verdict p.small { margin-top:4px; }
 .events { list-style:none; padding:0; margin:6px 0 0; }
-.events li { display:flex; gap:10px; align-items:center; padding:6px 0; border-bottom:1px dashed var(--line); font-size:14px; }
+.events li { display:flex; gap:10px; align-items:center; padding:6px 0; border-bottom:1px solid var(--line); font-size:14px; }
 .dday { flex:none; min-width:44px; text-align:center; font-size:12px; font-weight:800; color:var(--down); background:var(--accent-soft);
         border-radius:6px; padding:2px 6px; font-variant-numeric:tabular-nums; }
 .dday.hot { color:var(--up); background:color-mix(in srgb, var(--up) 15%, transparent); }
 .heads { display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:14px; margin-top:6px; }
 .heads ul { list-style:none; padding:0; margin:6px 0 0; }
-.heads li { padding:5px 0; border-bottom:1px dashed var(--line); font-size:13px; line-height:1.45; }
+.heads li { padding:5px 0; border-bottom:1px solid var(--line); font-size:13px; line-height:1.45; }
 .heads a { color:var(--text); text-decoration:none; } .heads a:hover { color:var(--accent); }
 .sub-h { font-weight:800; font-size:14px; margin:16px 0 2px; }
 .note { font-size:12px; color:var(--muted); margin-top:8px; }
@@ -257,8 +258,6 @@ main .theme, body.tabbed .theme { position:static; width:40px; height:40px; padd
 .tx { display:flex; align-items:center; gap:14px; padding:12px 0; }
 .tx-ic { flex:none; width:44px; height:44px; border-radius:14px; display:grid; place-items:center; font-weight:800; font-size:18px;
          background:var(--accent-soft); color:var(--accent); }
-.tx-ic.JPY { background:rgba(0,180,140,.13); color:#00a37a; }
-:root[data-theme="dark"] .tx-ic.JPY { background:#173029; color:#2fcf9f; }
 .tx-ic.sale, :root[data-theme="dark"] .tx-ic.sale { background:rgba(240,68,82,.13); color:var(--up); }
 .tx-l, .tx-r { display:flex; flex-direction:column; }
 .tx-l { flex:1; min-width:0; gap:3px; }
@@ -566,20 +565,6 @@ def _strip_emoji(t: str) -> str:
     return _EMOJI.sub("", t).strip()
 
 
-def _brief_line(line: str) -> str:
-    """💵 줄은 달러, 💴 줄은 엔화 화면에만, 나머지는 둘 다. 화면에는 이모지를 빼고 표시."""
-    cur = "USD" if line.startswith("💵") else ("JPY" if line.startswith("💴") else "USD JPY")
-    return f'<div data-cur="{cur}">{escape(_strip_emoji(line))}</div>'
-
-
-def _briefing(plan: dict) -> str:
-    b = plan.get("briefing") or {}
-    if not b.get("text"):
-        return ""
-    return (f'<div class="brief"><div class="brief-h">오늘의 브리핑</div>'
-            f'<div class="brief-t">{"".join(_brief_line(l) for l in b["text"].splitlines())}</div></div>')
-
-
 def _spark(vals: list[float]) -> str:
     if len(vals) < 2:
         return ""
@@ -589,43 +574,44 @@ def _spark(vals: list[float]) -> str:
     return f'<svg class="spark" viewBox="0 0 64 28" aria-hidden="true"><polyline points="{pts}"/></svg>'
 
 
-def _live_tiles(macro: dict | None) -> str:
-    """실시간 해외 지표 (2분마다): 값 · 오늘 변화 · 1시간 변화 · 최근 3시간 흐름."""
+def _live_tiles(macro: dict | None, market5: dict | None = None) -> str:
+    """지표 한 칸: 이름 · 값(+최근 흐름) · 오늘 변화 · 5일 변화. 실시간 값이 없으면 5일 자료만."""
     items = (macro or {}).get("items") or {}
-    if not items:
+    m5 = dict(market5 or {})
+    if not items and not m5:
         return '<div class="small">불러오는 중</div>'
     t = ""
-    for it in items.values():
+    for key, it in items.items():
         cls = "up" if (it.get("day") or 0) > 0 else "down"
         val = f'{it["last"]:,.3f}' if it["kind"] == "bp" else f'{it["last"]:,.2f}'
-        when = dt.datetime.fromtimestamp(it["ts"], KST).strftime("%H:%M")
+        five = m5.pop(key, None)
         t += (f'<div class="tile" data-cur="{it["cur"]}" title="{escape(it["desc"])}"><span class="small">{escape(it["name"])}</span>'
               f'<div class="r2"><b>{val}</b>{_spark(it.get("spark") or [])}</div>'
               f'<span class="chg {cls}">오늘 {escape(livemarket.fmt(it, "day"))}</span>'
-              f'<span class="small">1시간 {escape(livemarket.fmt(it, "hour"))} · {when}</span>'
-              f'<span class="small">{escape(it["desc"])}</span></div>')
+              + (f'<span class="small">5일 {escape(market.fmt_change(five))}</span>' if five else "") + '</div>')
+    for key, it in m5.items():
+        cls = "up" if it["chg5"] > 0 else "down"
+        rel = " ".join(c for c, ws in freeview.MARKET_WEIGHTS.items() if any(k == key for k, _ in ws)) or "USD JPY"
+        t += (f'<div class="tile" data-cur="{rel}" title="{escape(it["desc"])}"><span class="small">{escape(it["name"])}</span>'
+              f'<div class="r2"><b>{it["last"]:,.2f}</b></div><span class="chg {cls}">5일 {escape(market.fmt_change(it))}</span></div>')
     return f'<div class="tiles live-tiles">{t}</div>'
 
 
 def _world_card(plan: dict, upd: str, macro: dict | None = None) -> str:
     """🌏 국제 정세: 종합 판단 · 시장 지표 · 금리 일정 · 헤드라인."""
+    lines = ((plan.get("briefing") or {}).get("text") or "").splitlines()
+    common = [_strip_emoji(l) for l in lines if l and not l.startswith(("💵", "💴"))]
+    mine = {"USD": [_strip_emoji(l) for l in lines if l.startswith("💵")], "JPY": [_strip_emoji(l) for l in lines if l.startswith("💴")]}
     verdict = ""
     for c, o in plan["outlooks"].items():
-        drivers = " · ".join(escape(d) for d in o.get("drivers", []))
         v = o["score"] * (0.5 + o["confidence"] / 2)
         word = ("오를 듯" if v >= 0.3 else "조금 오를 듯" if v >= 0.08 else "보합" if v > -0.08
                 else "조금 내릴 듯" if v > -0.3 else "내릴 듯")
-        verdict += (f'<div data-cur="{c}"><b>{"달러" if c == "USD" else "엔화"} {word}</b><br>{escape(o["summary"])}'
-                    + (f'<div class="small">{drivers}</div>' if drivers else "") + "</div>")
+        body = common or [o["summary"]]
+        verdict += (f'<div data-cur="{c}"><b>{"달러" if c == "USD" else "엔화"} {word}</b>'
+                    + "".join(f"<p>{escape(x)}</p>" for x in body)
+                    + "".join(f'<p class="small">{escape(x)}</p>' for x in mine[c]) + "</div>")
     w = plan.get("world") or {}
-    tiles = ""
-    for key, it in (w.get("market") or {}).items():
-        cls = "up" if it["chg5"] > 0 else "down"
-        rel = " ".join(c for c, ws in freeview.MARKET_WEIGHTS.items() if any(k == key for k, _ in ws)) or "USD JPY"
-        tiles += (f'<div class="tile" data-cur="{rel}"><span class="small">{escape(it["name"])}</span><b>{it["last"]:,.2f}</b>'
-                  f'<span class="{cls}" style="font-weight:700">5일 {escape(market.fmt_change(it))}</span>'
-                  f'<span class="small">{escape(it["desc"])}</span></div>')
-    tiles = f'<div class="tiles">{tiles}</div>' if tiles else '<div class="small">불러오는 중</div>'
     evs = w.get("events") or []
     if evs:
         ev = "".join(f'<li data-cur="{" ".join(e["currencies"])}"><span class="dday{" hot" if e["days"] <= 1 else ""}">{freeview.dday(e["days"])}</span>'
@@ -646,14 +632,13 @@ def _world_card(plan: dict, upd: str, macro: dict | None = None) -> str:
             t = escape(i["title"])
             lis += (f'<li><a href="{escape(i["link"])}" target="_blank" rel="noopener noreferrer">{t}</a></li>'
                     if i.get("link") else f"<li>{t}</li>")
-        heads += (f'<div data-cur="{c}"><b>{"달러" if c == "USD" else "엔화"}</b>'
+        heads += (f'<div data-cur="{c}"><b class="hl-cur">{"달러" if c == "USD" else "엔화"}</b>'
                   f'<ul>{lis or "<li class=small>뉴스 없음</li>"}</ul></div>')
     return (f'<section class="card" id="world" style="margin-top:16px;scroll-margin-top:12px">'
             f'<p class="card-title">국제 정세</p>'
             f'<p class="card-sub">{upd} 기준</p>'
-            f'{_briefing(plan)}<div class="verdict">{verdict}</div>'
-            f'<p class="sub-h">실시간 지표</p>{_live_tiles(macro)}'
-            f'<p class="sub-h">5일 흐름</p>{tiles}'
+            f'<div class="verdict">{verdict}</div>'
+            f'<p class="sub-h">지표</p>{_live_tiles(macro, w.get("market"))}'
             f'<p class="sub-h">금리 결정 일정</p>{ev}'
             f'<p class="sub-h">뉴스</p><div class="heads">{heads}</div></section>')
 
@@ -744,7 +729,7 @@ PUSH_JS = r"""(function(){
   function key(s){s=s.replace(/-/g,"+").replace(/_/g,"/");s+="===".slice((s.length+3)%4);var r=atob(s),a=new Uint8Array(r.length);for(var i=0;i<r.length;i++)a[i]=r.charCodeAt(i);return a;}
   if(!("serviceWorker" in navigator)||!("PushManager" in window)||!("Notification" in window)){
     show(ios&&!standalone?"아이폰은 <b>홈 화면에 추가</b>한 앱에서 켤 수 있어요 (iOS 16.4 이상). Safari 공유 버튼 → 홈 화면에 추가":"이 브라우저는 앱 알림을 지원하지 않아요. 크롬이나 홈 화면 앱에서 열어 주세요.",0,0);return;}
-  if(Notification.permission==="denied"){show("알림이 차단돼 있어요. 폰 설정 → 알림에서 이 앱(또는 브라우저)을 허용해 주세요.",0,0);return;}
+  if(Notification.permission==="denied"){show("알림이 차단돼 있어요. 폰 설정의 알림에서 이 앱(또는 크롬)을 허용해 주세요.",0,0);return;}
   var slow=setTimeout(function(){show("앱 준비 중이에요. 잠시 뒤 새로고침해 주세요.",0,0);},5000);
   navigator.serviceWorker.ready.then(function(reg){clearTimeout(slow);
     function refresh(){reg.pushManager.getSubscription().then(function(s){s?show("<b>이 기기 알림 켜짐</b>",0,1):show("이 기기는 알림이 꺼져 있어요.",1,0);});}
