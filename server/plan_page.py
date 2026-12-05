@@ -12,13 +12,13 @@ KST = dt.timezone(dt.timedelta(hours=9))
 
 CSS = """
 :root { --bg:#f2f4f6; --card:#fff; --text:#191f28; --muted:#8b95a1; --line:#e5e8eb; --accent:#3182f6;
-        --accent-2:#90c2ff; --accent-soft:#e8f3ff; --track:#e5e8eb; --up:#f04452; --down:#3182f6; --gray-2:#6b7684; }
+        --accent-2:#90c2ff; --accent-soft:#e8f3ff; --track:#e5e8eb; --up:#f04452; --down:#3182f6; --gray-2:#6b7684; --pill:#f2f4f6; }
 :root[data-theme="dark"] { --bg:#101013; --card:#1c1c21; --text:#edeef0; --muted:#8b8f98; --line:#2a2a31;
-        --accent:#4c8df6; --accent-2:#2f5faf; --accent-soft:#1b2a44; --track:#2a2a31; --up:#f2555f; --down:#5a9bf8; --gray-2:#9ea3ad; }
+        --accent:#4c8df6; --accent-2:#2f5faf; --accent-soft:#1b2a44; --track:#2a2a31; --up:#f2555f; --down:#5a9bf8; --gray-2:#9ea3ad; --pill:#2c2c35; }
 * { box-sizing:border-box; }
 body { margin:0; background:var(--bg); color:var(--text); font:15px/1.55 "Pretendard Variable",Pretendard,-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;
        letter-spacing:-.2px; }
-.band { height:3px; background:var(--accent); }
+.band { display:none; }
 main { max-width:960px; margin:0 auto; padding:22px 16px 48px; }
 header { text-align:center; margin-bottom:18px; }
 h1 { margin:0; font-size:24px; font-weight:800; }
@@ -213,7 +213,7 @@ main { position:relative; }
 .sub-h { font-weight:800; font-size:14px; margin:16px 0 2px; }
 .note { font-size:12px; color:var(--muted); margin-top:8px; }
 /* 사람 손으로 다듬은 듯한 정리: 테두리 없는 카드, 왼쪽 정렬 머리, 할 일 먼저 */
-.card { border:0; border-radius:18px; }
+.card { border:0; border-radius:22px; }
 header { text-align:left; display:flex; align-items:center; justify-content:space-between; }
 header h1 { font-size:22px; letter-spacing:-.4px; }
 main .theme, body.tabbed .theme { position:static; width:40px; height:40px; padding:0; justify-content:center; border:0;
@@ -241,23 +241,46 @@ main .theme, body.tabbed .theme { position:static; width:40px; height:40px; padd
 .g-more summary::-webkit-details-marker { display:none; }
 .g-more summary::after { content:" ›"; }
 .g-more[open] summary::after { content:" ‹"; }
-.tx-day { font-size:13px; color:var(--muted); font-weight:700; margin:14px 0 2px; }
+.tx-day { font-size:14px; color:var(--muted); font-weight:600; margin:22px 0 4px; }
 .tx-day:first-child { margin-top:4px; }
-.tx-sum { display:flex; justify-content:space-between; gap:12px; background:var(--bg); border-radius:14px; padding:12px 14px; margin-bottom:6px; }
-.tx-sum > div { display:flex; flex-direction:column; gap:2px; }
-.tx-sum b { font-size:18px; font-weight:800; font-variant-numeric:tabular-nums; }
-.tx { display:flex; align-items:center; gap:12px; padding:10px 0; }
-.tx-ic { flex:none; width:38px; height:38px; border-radius:50%; display:grid; place-items:center; font-weight:800; font-size:16px;
+.tx-sum { display:flex; flex-direction:column; gap:2px; margin:10px 0 8px; }
+.tx-sum b { font-size:26px; font-weight:800; letter-spacing:-.6px; font-variant-numeric:tabular-nums; }
+.tx { display:flex; align-items:center; gap:14px; padding:12px 0; }
+.tx-ic { flex:none; width:44px; height:44px; border-radius:14px; display:grid; place-items:center; font-weight:800; font-size:18px;
          background:var(--accent-soft); color:var(--accent); }
-.tx-ic.JPY { background:rgba(0,180,140,.14); color:#00a37a; }
+.tx-ic.JPY { background:rgba(0,180,140,.13); color:#00a37a; }
+:root[data-theme="dark"] .tx-ic.JPY { background:#173029; color:#2fcf9f; }
 .tx-ic.sale { background:rgba(240,68,82,.12); color:var(--up); }
 .tx-l, .tx-r { display:flex; flex-direction:column; }
-.tx-l { flex:1; min-width:0; gap:2px; }
-.tx-r { text-align:right; align-items:flex-end; }
-.tx b { font-size:15px; font-variant-numeric:tabular-nums; }
+.tx-l { flex:1; min-width:0; gap:3px; }
+.tx-l b { font-size:16px; font-weight:700; letter-spacing:-.2px; }
+.tx-l .small { font-size:13px; }
+.tx-r { flex-direction:row; align-items:center; gap:10px; }
+.monthbar { display:flex; align-items:center; justify-content:center; gap:18px; margin:6px 0 4px; font-size:17px; }
+.mnav { display:grid; place-items:center; width:34px; height:34px; border-radius:50%; color:var(--text); }
+.mnav svg { width:20px; height:20px; }
+.mnav.off { color:var(--line); }
+.tx-r.col { flex-direction:column; align-items:flex-end; gap:3px; }
+.tx-won { font-size:16px; font-weight:600; font-variant-numeric:tabular-nums; }
 .tx form { display:block; flex:none; }
-.tx-more summary { cursor:pointer; color:var(--accent); font-weight:700; font-size:14px; padding:10px 0; list-style:none; text-align:center; }
-#history { padding-bottom:56px; }
+.pill-btn, button.ghost, .btnlike { background:var(--pill); color:var(--text) !important; border:0; border-radius:10px; padding:8px 13px;
+         font-size:14px; font-weight:600; }
+.list-foot { display:flex; width:calc(100% + 44px); margin:10px -22px -22px; padding:17px 22px 19px; background:transparent; color:var(--text);
+         border-top:1px solid var(--line); border-radius:0 0 22px 22px; justify-content:space-between; align-items:center; font-size:15px; font-weight:600; }
+.list-foot span:first-child { color:var(--muted); font-weight:500; }
+.list-foot span:last-child { display:inline-flex; align-items:center; gap:2px; }
+.list-foot svg { width:16px; height:16px; }
+.sheet { position:fixed; inset:0; z-index:60; background:var(--card); overflow-y:auto; -webkit-overflow-scrolling:touch; }
+.sheet-h { position:sticky; top:0; z-index:1; display:grid; grid-template-columns:48px 1fr 48px; align-items:center; height:56px;
+         padding:env(safe-area-inset-top) 4px 0; background:var(--card); font-size:17px; text-align:center; }
+.sheet-h .back { background:transparent; color:var(--text); padding:10px; display:grid; place-items:center; }
+.sheet-h .back svg { width:24px; height:24px; }
+.sheet-b { padding:4px 22px calc(40px + env(safe-area-inset-bottom)); max-width:640px; margin:0 auto; }
+.sheet-h .edit { background:transparent; color:var(--accent); font-size:15px; font-weight:600; padding:10px 6px; }
+.sheet-h { grid-template-columns:56px 1fr 56px; }
+.sheet:not(.editing) .tx form { display:none; }
+body.sheet-open { overflow:hidden; }
+body.sheet-open .fab, body.sheet-open .tabbar { display:none !important; }
 .tx-del { background:transparent; color:var(--muted); padding:2px 0 0; font-size:12px; font-weight:600; }
 button.link { background:transparent; color:var(--muted); font-size:13px; font-weight:600; padding:8px; }
 .logout { margin-top:4px; }
@@ -313,7 +336,7 @@ button.link { background:transparent; color:var(--muted); font-size:13px; font-w
 .pushst { font-size:14px; margin:2px 0 12px; }
 .pushst b { color:var(--accent); }
 .btns { display:flex; gap:8px; flex-wrap:wrap; }
-a.btnlike { display:inline-block; padding:9px 16px; border-radius:10px; border:1px solid var(--line); color:var(--text); text-decoration:none; font-weight:700; font-size:14px; }
+a.btnlike { display:inline-block; padding:9px 16px; border-radius:10px; border:0; background:var(--pill); color:var(--text); text-decoration:none; font-weight:700; font-size:14px; }
 """
 
 
@@ -332,6 +355,17 @@ def _svg(d: str) -> str:
             f'stroke-linecap="round" stroke-linejoin="round">{d}</svg>')
 
 
+SHEET_JS = """<script>(function(){
+  var sh = document.getElementById("hist-all"); if (!sh) return;
+  function open(){ sh.hidden = false; document.body.classList.add("sheet-open"); sh.scrollTop = 0; history.pushState({sheet:1}, ""); }
+  function close(){ if (!sh.hidden) { sh.hidden = true; document.body.classList.remove("sheet-open"); } }
+  document.querySelectorAll('[data-open="hist-all"]').forEach(function(b){ b.onclick = open; });
+  sh.querySelector("[data-close]").onclick = function(){ history.back(); };
+  var ed = sh.querySelector("[data-edit]");
+  ed.onclick = function(){ var on = sh.classList.toggle("editing"); ed.textContent = on ? "완료" : "편집"; };
+  addEventListener("popstate", close);  // 안드로이드 뒤로 가기로 닫힘
+})();</script>"""
+
 ICON = {
     "plan": _svg('<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>'),
     "world": _svg('<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.6 2.5 14.4 0 17M12 3.5c-2.5 2.6-2.5 14.4 0 17"/>'),
@@ -343,6 +377,8 @@ ICON = {
     "send": _svg('<path d="M4 12l16-8-6 16-2.5-6.5z"/><path d="M11.5 13.5L20 4"/>'),
     "camera": _svg('<path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>'),
     "moon": _svg('<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>'),
+    "chev": _svg('<path d="M9.5 6l6 6-6 6"/>'),
+    "back": _svg('<path d="M15 5l-7 7 7 7"/>'),
     "sun": _svg('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'),
 }
 
@@ -431,7 +467,7 @@ def _app_card(x: dict) -> str:
     n = x.get("push_devices", 0)
     tg = " · 텔레그램" if x["telegram"] else ""
     off = "" if x.get("push") else '<div class="note">서버 업데이트가 필요해요</div>'
-    return f"""<section class="card" id="appnoti"><p class="card-title">앱 알림 · 백업</p>
+    return f"""<section class="card" id="appnoti"><p class="card-title">앱 알림</p>
       <p class="card-sub">기기 {n}대{tg}</p>
       <div class="pushst" id="push-st">확인 중…</div>
       <div class="btns"><button type="button" id="push-on" hidden>이 기기에서 알림 받기</button>
@@ -455,9 +491,14 @@ def _act_banner(x: dict | None) -> str:
 
 def _report_card(x: dict) -> str:
     r = x["report"]
-    opts = "".join(f'<option value="{m}"{" selected" if m == x["month"] else ""}>{m}</option>' for m in x["months"])
-    sel = (f'<form method="get" action="/plan#report" class="row"><select name="month" onchange="this.form.submit()">{opts}</select>'
-           '<noscript><button>보기</button></noscript></form>')
+    ms = sorted(x["months"])
+    i = ms.index(x["month"]) if x["month"] in ms else len(ms) - 1
+    def mlink(j, icon, label):
+        if 0 <= j < len(ms):
+            return f'<a class="mnav" href="/plan?month={ms[j]}#report" aria-label="{label}">{ICON[icon]}</a>'
+        return f'<span class="mnav off">{ICON[icon]}</span>'
+    y, m = x["month"][:4], int(x["month"][5:7])
+    sel = (f'<div class="monthbar">{mlink(i - 1, "back", "이전 달")}<b>{y}년 {m}월</b>{mlink(i + 1, "chev", "다음 달")}</div>')
     if not r["items"]:
         body = '<div class="empty">이 달은 기록이 없어요</div>'
     else:
@@ -469,7 +510,7 @@ def _report_card(x: dict) -> str:
                   if it["mean"] is not None else "")
             lis += (f'<div class="tx" data-cur="{c}"><span class="tx-ic {c}">{"$" if c == "USD" else "¥"}</span>'
                     f'<div class="tx-l"><b>{fx}</b><span class="small">{it["count"]}번 · 평균 {escape(_short_rate(c, it["avg"]))}</span></div>'
-                    f'<div class="tx-r"><b>{it["krw"]:,.0f}원</b>' + (f'<span class="small">월평균 대비 {vs}</span>' if vs else "") + '</div></div>')
+                    f'<div class="tx-r col"><span class="tx-won">{it["krw"]:,.0f}원</span>' + (f'<span class="small">월평균 대비 {vs}</span>' if vs else "") + '</div></div>')
         has = any(it["first"] is not None for it in r["items"])
         total = (f'<div class="small">1일에 몰아 샀을 때보다</div><div class="save">{escape(extras.won(r["save_first"]))}</div>') if has else ""
         body = total + lis
@@ -480,7 +521,7 @@ def _report_card(x: dict) -> str:
         miss = ""
         cum = (f'<div class="cum"><span class="small">지금까지 아낀 돈 ({len(tot["months"])}개월)</span>'
                f'<b>{escape(extras.won(tot["save_mean"]))}</b><span class="small">{tot["krw"]:,.0f}원 중 {pct:+.2f}%{miss}</span></div>')
-    return f"""<section class="card wide" id="report"><p class="card-title">리포트</p>
+    return f"""<section class="card wide" id="report"><p class="card-title">월별 환전</p>
       {cum}{sel}<div style="margin-top:12px">{body}</div></section>"""
 
 
@@ -745,6 +786,8 @@ APP_JS = """<script>
   function show(tab, top){
     cur = MAP[tab] || "plan";
     tabs.forEach(function(a){ a.classList.toggle("on", a.dataset.tab === cur); });
+    var h1 = document.querySelector("header h1");
+    if (h1) h1.textContent = mq.matches ? ({plan:"환전 계획", world:"정세", alerts:"알림", report:"리포트"})[cur] : "환전 계획";
     if (!mq.matches) { document.body.classList.remove("tabbed"); return; }
     document.body.classList.add("tabbed");
     document.querySelectorAll("[data-sec]").forEach(function(el){ el.classList.toggle("tab-on", el.getAttribute("data-sec").split(" ").indexOf(cur) >= 0); });
@@ -907,58 +950,54 @@ def render(plan: dict | None, cfg, error: str | None, msg: str, ext: dict | None
     rate_hint = ""
     if first:
         rate_hint = f'{first["rate"] * (100 if first["currency"] == "JPY" else 1):.2f}'
-    def line(kind: str, x: dict) -> str:
+    def line(kind: str, x: dict, full: bool) -> str:
         c = x["currency"]
         amt = (f'{x["foreign"]:,.2f}'.removesuffix(".00") + "달러") if c == "USD" else f'{x["foreign"]:,.0f}엔'
-        verb = "팔았어요" if kind == "sale" else "샀어요"
+        rate = _short_rate(c, x["rate"])
+        sub = f'{int(x["date"][5:7])}월 {int(x["date"][8:10])}일 · {"100엔 " if c == "JPY" else ""}{rate}'
         won = f'+{x["krw"]:,.0f}원' if kind == "sale" else f'{x["krw"]:,.0f}원'
-        act = "/plan/delete_sale" if kind == "sale" else "/plan/delete"
-        icon = ("$" if c == "USD" else "¥")
-        return (f'<div class="tx" data-cur="{c}"><span class="tx-ic {c}{" sale" if kind == "sale" else ""}">{icon}</span>'
-                f'<div class="tx-l"><b>{amt} {verb}</b>'
-                f'<span class="small">{int(x["date"][5:7])}월 {int(x["date"][8:10])}일 · {escape(_short_rate(c, x["rate"]))}{"(100엔)" if c == "JPY" else ""}에</span></div>'
-                f'<div class="tx-r"><b class="{"up" if kind == "sale" else ""}">{won}</b>'
-                f'<form method="post" action="{act}" onsubmit="return confirm(\'이 기록을 지울까요?\')">'
-                f'<input type="hidden" name="date" value="{escape(x["date"])}"><input type="hidden" name="cur" value="{c}">'
-                f'<input type="hidden" name="foreign" value="{x["foreign"]}"><input type="hidden" name="rate" value="{x["rate"]}">'
-                f'<button class="tx-del" aria-label="삭제">삭제</button></form></div></div>')
+        right = f'<span class="tx-won{" up" if kind == "sale" else ""}">{won}</span>'
+        if full:  # 전체보기에서만 삭제
+            act = "/plan/delete_sale" if kind == "sale" else "/plan/delete"
+            right += (f'<form method="post" action="{act}" onsubmit="return confirm(\'이 기록을 지울까요?\')">'
+                      f'<input type="hidden" name="date" value="{escape(x["date"])}"><input type="hidden" name="cur" value="{c}">'
+                      f'<input type="hidden" name="foreign" value="{x["foreign"]}"><input type="hidden" name="rate" value="{x["rate"]}">'
+                      f'<button class="pill-btn">삭제</button></form>')
+        return (f'<div class="tx" data-cur="{c}"><span class="tx-ic {c}{" sale" if kind == "sale" else ""}">{"$" if c == "USD" else "¥"}</span>'
+                f'<div class="tx-l"><b>{amt} {"판매" if kind == "sale" else "구매"}</b><span class="small">{escape(sub)}</span></div>'
+                f'<div class="tx-r">{right}</div></div>')
 
-    purchases = list(reversed(plan["purchases"]))
-    rows = [(p["date"], 0, line("buy", p), p["currency"]) for p in purchases] + \
-           [(x["date"], 1, line("sale", x), x["currency"]) for x in plan.get("sales", [])]
+    rows = [(p["date"], 0, "buy", p) for p in plan["purchases"]] + [(x["date"], 1, "sale", x) for x in plan.get("sales", [])]
     rows.sort(key=lambda r: (r[0], r[1]), reverse=True)  # 최신순, 같은 날은 판매가 위
-    # 위: 통화별 한 줄 요약 (선택한 통화만 보임)
-    summ = ""
+    SHOW = 4
+    card, sheet, foot = "", "", ""
     for c in ("USD", "JPY"):
-        mine = [p for p in plan["purchases"] if p["currency"] == c]
-        if mine:
-            f = sum(p["foreign"] for p in mine)
-            k = sum(p["krw"] for p in mine)
-            fx = f"${f:,.2f}" if c == "USD" else f"¥{f:,.0f}"
-            summ += (f'<div class="tx-sum" data-cur="{c}"><div><span class="small">총 {len(mine)}번 환전</span><b>{fx}</b></div>'
-                     f'<div style="text-align:right"><span class="small">쓴 원화</span><b>{k:,.0f}원</b></div></div>')
-    # 달별로 묶기, 처음 8건만 보이고 나머지는 '전체 보기'
-    recs, month, n = "", None, 0
-    more = ""
-    for d, _, h, c in rows:
-        target = "recs" if n < 5 else "more"
-        piece = ""
-        if d[:7] != month:
-            month = d[:7]
-            curs = " ".join(sorted({r[3] for r in rows if r[0][:7] == month}))
-            piece += f'<div class="tx-day" data-cur="{curs}">{int(month[:4])}년 {int(month[5:7])}월</div>'
-        piece += h
-        if target == "recs":
-            recs += piece
-        else:
-            more += piece
-        n += 1
-    if more:
-        recs += f'<details class="tx-more"><summary>더보기 ({len(rows) - 5}건)</summary>{more}</details>'
-    recs += "".join(f'<div class="empty" data-cur="{c}">{"달러" if c == "USD" else "엔화"} 기록이 아직 없어요</div>'
-                    for c in ("USD", "JPY") if rows and not any(r[3] == c for r in rows))
+        mine = [r for r in rows if r[3]["currency"] == c]
+        name = "달러" if c == "USD" else "엔화"
+        if not mine:
+            card += f'<div class="empty" data-cur="{c}">{name} 기록이 아직 없어요</div>'
+            continue
+        buys = [r[3] for r in mine if r[2] == "buy"]
+        f = sum(p["foreign"] for p in buys)
+        k = sum(p["krw"] for p in buys)
+        fx = f"${f:,.2f}" if c == "USD" else f"¥{f:,.0f}"
+        card += (f'<div class="tx-sum" data-cur="{c}"><span class="small">모은 {name}</span><b>{fx}</b>'
+                 f'<span class="small">{k:,.0f}원 · {len(buys)}번</span></div>')
+        card += "".join(line(r[2], r[3], False) for r in mine[:SHOW])
+        month = None
+        for r in mine:
+            if r[0][:7] != month:
+                month = r[0][:7]
+                sheet += f'<div class="tx-day" data-cur="{c}">{int(month[:4])}년 {int(month[5:7])}월</div>'
+            sheet += line(r[2], r[3], True)
+        foot += (f'<button type="button" class="list-foot" data-cur="{c}" data-open="hist-all">'
+                 f'<span>{len(mine)}건</span><span>전체보기{ICON["chev"]}</span></button>')
     table = ('<section class="card" id="history" style="margin-top:16px"><p class="card-title">환전 기록</p>'
-             + (f'{summ}<div class="recs">{recs}</div>' if rows else '<div class="empty">아직 기록이 없어요</div>')
+             + (f'<div class="recs">{card}</div>{foot}' if rows else '<div class="empty">아직 기록이 없어요</div>')
              + "</section>")
+    if rows:
+        table += (f'<div class="sheet" id="hist-all" hidden role="dialog" aria-label="환전 기록 전체">'
+                  f'<div class="sheet-h"><button type="button" class="back" data-close aria-label="뒤로">{ICON["back"]}</button>'
+                  f'<b>환전 기록</b><button type="button" class="edit" data-edit>편집</button></div><div class="sheet-b">{sheet}</div></div>' + SHEET_JS)
     # 계획 탭 순서: 목표 카드 → 환전 기록 → (생활 도구 안의) 여행 후 남은 엔화
     return head + top + goals + table + news_card + _tools(ext) + tail + "</main></body></html>"
