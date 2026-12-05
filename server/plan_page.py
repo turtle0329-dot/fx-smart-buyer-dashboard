@@ -955,8 +955,8 @@ def render(plan: dict | None, cfg, error: str | None, msg: str, ext: dict | None
         amt = (f'{x["foreign"]:,.2f}'.removesuffix(".00") + "달러") if c == "USD" else f'{x["foreign"]:,.0f}엔'
         rate = _short_rate(c, x["rate"])
         sub = f'{int(x["date"][5:7])}월 {int(x["date"][8:10])}일 · {"100엔 " if c == "JPY" else ""}{rate}'
-        won = f'+{x["krw"]:,.0f}원' if kind == "sale" else f'{x["krw"]:,.0f}원'
-        right = f'<span class="tx-won{" up" if kind == "sale" else ""}">{won}</span>'
+        won = f'-{x["krw"]:,.0f}원' if kind == "sale" else f'{x["krw"]:,.0f}원'
+        right = f'<span class="tx-won">{won}</span>'
         if full:  # 전체보기에서만 삭제
             act = "/plan/delete_sale" if kind == "sale" else "/plan/delete"
             right += (f'<form method="post" action="{act}" onsubmit="return confirm(\'이 기록을 지울까요?\')">'
