@@ -161,6 +161,12 @@ main { position:relative; }
 }
 @media (max-width:640px) {
   body.tabbed [data-sec]:not(.tab-on), body.tabbed #tools { display:none !important; }
+  body.tabbed { overflow-x:hidden; }
+  .pager { overflow:hidden; margin:0 -16px; padding:0 16px; box-sizing:content-box; }
+  .track { display:flex; gap:16px; align-items:flex-start; will-change:transform; }
+  .page { flex:0 0 100%; min-width:0; }
+  .page > .card, .page > section, .page > div { margin-bottom:16px; }
+  .page > :first-child { margin-top:0 !important; }
   body.tabbed .tools { margin-top:16px; }
   body.tabbed header { margin-bottom:10px; padding-top:4px; }
   body.tabbed .curpick { display:flex; justify-content:center; margin:0 0 12px; }
@@ -783,8 +789,36 @@ APP_JS = """<script>
   var mq = matchMedia("(max-width: 640px)"), cur = "plan";
   Object.keys(MAP).forEach(function(id){ var el = document.getElementById(id); if (el) el.setAttribute("data-sec", MAP[id]); });
   var cp = document.getElementById("curpick"); if (cp) cp.setAttribute("data-sec", "plan world");  // 계획·정세 탭에 전환 버튼
+  // 폰: 네 탭을 옆으로 나란히 놓고(웹툰처럼 손가락을 따라 넘어감), PC는 그대로 한 화면
+  var ORDER = ["plan", "world", "alerts", "report"], pager = null;
+  if (mq.matches) {
+    var wrap = document.createElement("div"), track = document.createElement("div"), pages = {};
+    wrap.className = "pager"; track.className = "track"; wrap.appendChild(track);
+    ORDER.forEach(function(k){ var pg = document.createElement("div"); pg.className = "page"; pg.dataset.page = k; pages[k] = pg; track.appendChild(pg); });
+    var els = Array.prototype.slice.call(document.querySelectorAll("[data-sec]")).filter(function(el){ return el.getAttribute("data-sec").indexOf(" ") < 0; });
+    if (els.length) {
+      els[0].parentNode.insertBefore(wrap, els[0].closest("main > *") || els[0]);
+      els.forEach(function(el){ pages[el.getAttribute("data-sec")].appendChild(el); el.classList.add("tab-on"); });
+      pager = {wrap: wrap, track: track, pages: pages, idx: 0};
+    }
+  }
+  function gap(){ return 16; }
+  function place(x, anim){ pager.track.style.transition = anim ? "transform .26s cubic-bezier(.2,.8,.3,1)" : "none";
+    pager.track.style.transform = "translateX(" + (-pager.idx * (pager.track.clientWidth + gap()) + x) + "px)"; }
+  function fitHeight(){ pager.wrap.style.height = pager.pages[ORDER[pager.idx]].offsetHeight + "px"; }
   function show(tab, top){
     cur = MAP[tab] || "plan";
+    if (pager) {
+      document.body.classList.add("tabbed", "paged");
+      pager.idx = ORDER.indexOf(cur);
+      tabs.forEach(function(a){ a.classList.toggle("on", a.dataset.tab === cur); });
+      var hh = document.querySelector("header h1"); if (hh) hh.textContent = ({plan:"환전 계획", world:"정세", alerts:"알림", report:"리포트"})[cur];
+      if (cp) cp.classList.toggle("tab-on", cur === "plan" || cur === "world");
+      place(0, false); fitHeight();
+      try { localStorage.setItem("fx-plantab", cur); } catch(e) {}
+      if (top) scrollTo(0, 0);
+      return;
+    }
     tabs.forEach(function(a){ a.classList.toggle("on", a.dataset.tab === cur); });
     var h1 = document.querySelector("header h1");
     if (h1) h1.textContent = mq.matches ? ({plan:"환전 계획", world:"정세", alerts:"알림", report:"리포트"})[cur] : "환전 계획";
@@ -805,24 +839,50 @@ APP_JS = """<script>
     show(MAP[h] ? h : saved, false);
     if (MAP[h] && mq.matches) { var el = document.getElementById(h); if (el) setTimeout(function(){ el.scrollIntoView(); }, 0); }
     (mq.addEventListener ? mq.addEventListener("change", function(){ show(cur, false); }) : mq.addListener(function(){ show(cur, false); }));
-    // 폰: 화면을 옆으로 쓸면 이웃 탭으로 (계획 ↔ 정세 ↔ 알림 ↔ 리포트)
-    var ORDER = ["plan", "world", "alerts", "report"], sx = 0, sy = 0, st = 0, skip = true;
-    document.addEventListener("touchstart", function(e){
-      var t = e.touches[0], el = e.target;
-      skip = e.touches.length > 1 || !mq.matches || document.body.classList.contains("sheet-open")
-        || (document.getElementById("assist") && !document.getElementById("assist").hidden)
-        || !!(el.closest && el.closest("input, textarea, select, .tiles, .scroll, .curpick, .chips"));
-      sx = t.clientX; sy = t.clientY; st = Date.now();
-    }, {passive: true});
-    document.addEventListener("touchend", function(e){
-      if (skip) return;
-      var t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy;
-      if (Date.now() - st > 700 || Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.8) return;
-      var i = ORDER.indexOf(cur) + (dx < 0 ? 1 : -1);
-      if (i < 0 || i >= ORDER.length) return;
-      show(ORDER[i], true);
-      history.replaceState(null, "", "#" + ORDER[i]);
-    }, {passive: true});
+    // 폰: 손가락을 따라 옆 탭이 같이 들어오고, 충분히 밀면 그 탭에서 멈춤
+    var sx = 0, sy = 0, st = 0, skip = true, lock = null, dxNow = 0, off = 0, nb = null;
+    if (pager) {
+      addEventListener("resize", function(){ place(0, false); fitHeight(); });
+      if ("ResizeObserver" in window) ORDER.forEach(function(k){ new ResizeObserver(function(){ if (ORDER[pager.idx] === k && !lock) fitHeight(); }).observe(pager.pages[k]); });
+      document.addEventListener("touchstart", function(e){
+        var t = e.touches[0], el = e.target;
+        skip = e.touches.length > 1 || document.body.classList.contains("sheet-open")
+          || (document.getElementById("assist") && !document.getElementById("assist").hidden)
+          || !!(el.closest && el.closest("input, textarea, select, .tiles, .scroll, .curpick, .chips, .tabbar"));
+        sx = t.clientX; sy = t.clientY; st = Date.now(); lock = null; dxNow = 0;
+      }, {passive: true});
+      document.addEventListener("touchmove", function(e){
+        if (skip) return;
+        var t = e.touches[0], dx = t.clientX - sx, dy = t.clientY - sy;
+        if (lock === null && (Math.abs(dx) > 10 || Math.abs(dy) > 10)) {
+          lock = Math.abs(dx) > Math.abs(dy) * 1.2 ? "x" : "y";
+          if (lock === "x") {  // 옆 탭은 지금 보고 있는 높이에 맞춰 위쪽부터 보이게
+            off = Math.max(0, scrollY - (pager.wrap.getBoundingClientRect().top + scrollY));
+            ORDER.forEach(function(k, i){ if (i !== pager.idx) pager.pages[k].style.transform = off ? "translateY(" + off + "px)" : ""; });
+            pager.wrap.style.height = Math.max.apply(null, ORDER.map(function(k){ return pager.pages[k].offsetHeight; })) + off + "px";
+          }
+        }
+        if (lock !== "x") return;
+        e.preventDefault();
+        var i = pager.idx + (dx < 0 ? 1 : -1);
+        dxNow = (i < 0 || i >= ORDER.length) ? dx / 4 : dx;   // 끝 탭에서는 조금만 따라옴
+        place(dxNow, false);
+      }, {passive: false});
+      document.addEventListener("touchend", function(){
+        if (skip || lock !== "x") return;
+        lock = "done";
+        var w = pager.track.clientWidth, dx = dxNow, fast = Math.abs(dx) / Math.max(1, Date.now() - st) > 0.45 && Math.abs(dx) > 40;
+        var i = pager.idx + (dx < 0 ? 1 : -1), go = i >= 0 && i < ORDER.length && (Math.abs(dx) > w * 0.25 || fast);
+        if (go) pager.idx = i;
+        place(0, true);
+        setTimeout(function(){
+          ORDER.forEach(function(k){ pager.pages[k].style.transform = ""; });
+          if (go) { if (off) scrollTo(0, scrollY - off); show(ORDER[i], false); history.replaceState(null, "", "#" + ORDER[i]); }
+          else fitHeight();
+          lock = null;
+        }, 270);
+      }, {passive: true});
+    }
   }
   // 계획 탭: 실시간 환율 화면처럼 달러/엔화 전환 (선택은 실시간 화면과 공유)
   var pills = document.querySelectorAll("[data-cur-btn]");
