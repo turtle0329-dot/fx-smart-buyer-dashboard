@@ -280,6 +280,11 @@ main .theme, body.tabbed .theme { position:static; width:40px; height:40px; padd
 .sheet-h { grid-template-columns:56px 1fr 56px; }
 .sheet:not(.editing) .tx form { display:none; }
 body.sheet-open { overflow:hidden; }
+@keyframes swl { from { opacity:.3; transform:translateX(28px); } to { opacity:1; transform:none; } }
+@keyframes swr { from { opacity:.3; transform:translateX(-28px); } to { opacity:1; transform:none; } }
+body.swipe-l .tab-on { animation:swl .2s ease-out; }
+body.swipe-r .tab-on { animation:swr .2s ease-out; }
+@media (prefers-reduced-motion: reduce) { body.swipe-l .tab-on, body.swipe-r .tab-on { animation:none; } }
 body.sheet-open .fab, body.sheet-open .tabbar { display:none !important; }
 .tx-del { background:transparent; color:var(--muted); padding:2px 0 0; font-size:12px; font-weight:600; }
 button.link { background:transparent; color:var(--muted); font-size:13px; font-weight:600; padding:8px; }
@@ -805,6 +810,26 @@ APP_JS = """<script>
     show(MAP[h] ? h : saved, false);
     if (MAP[h] && mq.matches) { var el = document.getElementById(h); if (el) setTimeout(function(){ el.scrollIntoView(); }, 0); }
     (mq.addEventListener ? mq.addEventListener("change", function(){ show(cur, false); }) : mq.addListener(function(){ show(cur, false); }));
+    // 폰: 화면을 옆으로 쓸면 이웃 탭으로 (계획 ↔ 정세 ↔ 알림 ↔ 리포트)
+    var ORDER = ["plan", "world", "alerts", "report"], sx = 0, sy = 0, st = 0, skip = true;
+    document.addEventListener("touchstart", function(e){
+      var t = e.touches[0], el = e.target;
+      skip = e.touches.length > 1 || !mq.matches || document.body.classList.contains("sheet-open")
+        || (document.getElementById("assist") && !document.getElementById("assist").hidden)
+        || !!(el.closest && el.closest("input, textarea, select, .tiles, .scroll, .curpick, .chips"));
+      sx = t.clientX; sy = t.clientY; st = Date.now();
+    }, {passive: true});
+    document.addEventListener("touchend", function(e){
+      if (skip) return;
+      var t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy;
+      if (Date.now() - st > 700 || Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.8) return;
+      var i = ORDER.indexOf(cur) + (dx < 0 ? 1 : -1);
+      if (i < 0 || i >= ORDER.length) return;
+      show(ORDER[i], true);
+      history.replaceState(null, "", "#" + ORDER[i]);
+      document.body.classList.remove("swipe-l", "swipe-r"); void document.body.offsetWidth;
+      document.body.classList.add(dx < 0 ? "swipe-l" : "swipe-r");
+    }, {passive: true});
   }
   // 계획 탭: 실시간 환율 화면처럼 달러/엔화 전환 (선택은 실시간 화면과 공유)
   var pills = document.querySelectorAll("[data-cur-btn]");
