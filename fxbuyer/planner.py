@@ -20,12 +20,11 @@ KST = dt.timezone(dt.timedelta(hours=9))
 NEWS_CACHE_HOURS = 6
 WORLD_CACHE_MIN = 60   # 무료 정세(헤드라인·지표) 갱신 간격
 
-HELP = """사용법 (앞에 / 없이 '뉴스', '계획', '리포트', '알림', '도움말'만 보내도 돼요)
+HELP = """사용법 (앞에 / 없이 '뉴스', '계획', '리포트', '토스', '도움말'만 보내도 돼요)
 /plan — 이번 주 환전 계획
 /bought <USD|JPY|목표이름> <외화금액> <환율> — 직접 기록
    예) /bought USD 300 1385.2
    예) /bought JPY 30000 921.5   (엔화 환율은 100엔 기준도 OK)
-/alert JPY 900 — 100엔이 900원 이하가 되면 알림 (/alert 목록, /alert del 1 삭제)
 /report — 이번 달 환전 리포트 (/report 2026-11 지난달)
 /news — 국제 정세: 시장 지표·금리 일정·환율 뉴스
 /schedule — 일정: 다가오는 금리 결정·여행 출발일 ('일정'만 보내도 돼요)
@@ -33,14 +32,14 @@ HELP = """사용법 (앞에 / 없이 '뉴스', '계획', '리포트', '알림', 
 /rate — 금리: 미국·한국·일본 기준금리 (새 결정 나오면 동결 포함 자동 알림 + 1시간 뒤 환율 반응)
 /leftover 30000 — 여행 후 남은 엔화: 보관할지 되팔지 (/leftover 0 다 씀)
 3500엔 · $25 · 5만원 — 그냥 보내면 환율 계산
-토스 — 토스 앱 열기 버튼
+토스 — 이번 주 토스 자동 환전에 걸어 둘 목표 환율·금액 + 토스 앱 열기
 수익 — 지금 팔면 얼마인지 (평균가보다 3% 오르면 자동 알림, 수익 5 로 기준 변경)
 백업 — 서버가 매일 자동 저장(30일 보관), 서버 옮길 때만 받기
-환전 기록 3가지: ① 토스 '○○ JPY 샀어요' 화면 캡처를 이 봇에 보내기  ② '30000엔 샀어' 입력  ③ 알림의 [✅ 환전했어요]
+환전 기록 2가지: ① 토스 '○○ JPY 샀어요' 화면 캡처를 보내기  ② '30000엔 샀어' 입력
 판매 기록: '30000엔 팔았어' (받은 원화도 적으면 정확: '30000엔 팔았어 276000원') 또는 토스 판매 화면 캡처
 /help — 도움말
-알림의 [✅ 환전했어요] 버튼을 누르면 추천 금액이 그대로 기록됩니다.
-자동 알림: 기준금리 결정(동결 포함), 오늘 최저가, 평일 09:30 요약, 금 14:00 남은 금액, 급변(전일 대비 1%↑), 금리 결정 전날, 매달 1일 리포트"""
+자동 알림: 월 09:30 토스 자동 환전 설정, 평일 09:30 요약, 기준금리 결정(동결 포함), 금리 결정 전날, 수익, 매달 1일 리포트
+(목표 환율·급변 알림은 토스 앱의 환율 알림을 쓰세요)"""
 
 
 def today_kst() -> dt.date:
@@ -180,7 +179,10 @@ def build(cfg: Config, state: dict, closes: dict[str, list[float]], current: dic
             r = strategy.plan_invest(g, today, rate, score, tot["krw"], tot["krw_this_week"],
                                      strategy.months_between(start, today))
             budget = (g.monthly_krw or 0) * strategy.months_between(start, today) or None
+        days_left = (g.deadline - today).days if g.type == "travel" and g.deadline else None
+        target = strategy.toss_target(closes.get(g.currency, []), rate, r.score, days_left)
         goals.append({
+            "target_rate": round(target, 6),
             "goal": g.name, "type": g.type, "currency": g.currency, "rate": rate,
             "level": r.level, "label": r.label, "score": r.score, "mult": r.mult,
             "buy_foreign": r.buy_foreign, "buy_krw": r.buy_krw, "note": r.note,
@@ -207,33 +209,25 @@ def build(cfg: Config, state: dict, closes: dict[str, list[float]], current: dic
 
 
 def report_text(plan: dict) -> str:
-    lines = [f"💱 이번 주 환전 계획 ({plan['date']})"]
+    """평일 아침 요약 (한눈에): 브리핑 → 통화별 한 줄 판단 + 토스에 걸 환율 → 다가오는 일정."""
+    d = plan["date"]
+    lines = [f"오늘의 환전 계획 ({int(d[5:7])}/{int(d[8:10])})"]
     b = plan.get("briefing")
     if b and b.get("text"):
-        lines += ["", f"🤖 오늘의 브리핑{' (Gemini)' if b['source'] == 'gemini' else ''}", b["text"]]
-    for c, o in plan["outlooks"].items():
-        t = plan["techs"][c]
-        lines += ["", f"■ {c}: 최근 {plan['lookback_days']}일 중 하위 {t['percentile'] * 100:.0f}% 위치",
-                  f"  정세 {o['score']:+.2f} (확신 {o['confidence']:.0%}) {o['summary']}"]
+        lines += [b["text"]]
+    for g in plan["goals"]:
+        cur = g["currency"]
+        k, dg = (100, 1) if cur == "JPY" else (1, 0)
+        lines += ["", f"[{g['goal']}] {g['label']} · 120일 중 하위 {g['percentile'] * 100:.0f}%"]
+        if g["buy_krw"] and g["buy_krw"] >= 1000:
+            lines.append(f"  토스 {g['target_rate'] * k:,.{dg}f}원 이하 · 이번 주 {g['buy_krw']:,.0f}원")
+        elif g["buy_krw"] is not None:
+            lines.append("  이번 주 몫은 다 샀어요")
+        if g["avg_rate"]:
+            lines.append(f"  지금까지 {g['spent_krw']:,.0f}원 · 평균 {g['avg_rate'] * k:,.{dg}f}원")
     w = plan.get("world")
     if w and w["events"]:
-        lines += ["", "📅 다가오는 일정"] + [f"  {freeview.dday(e['days'])} {e['name']}" for e in w["events"][:3]]
-    if w:
-        tops = [i["title"] for c in ("USD", "JPY") for i in w["headlines"].get(c, {}).get("items", [])[:2]]
-        if tops:
-            lines += ["", "📰 오늘의 환율 뉴스"] + [f"  · {t[:70]}" for t in tops[:4]]
-    lines.append("")
-    for g in plan["goals"]:
-        lines.append(f"▶ [{g['goal']}] {g['label']}  (점수 {g['score']:+.2f}, 기본의 {g['mult']}배)")
-        if g["buy_krw"] and g["buy_krw"] >= 1000:
-            lines.append(f"   이번 주 남은 권장: {g['buy_krw']:,.0f}원 ≈ {g['buy_foreign']:,.0f} {g['currency']}")
-            lines.append("   → 오늘 최저가 신호가 오면 알려드릴게요")
-        elif g["buy_krw"] is not None:
-            lines.append("   이번 주 추가 환전 없음")
-        lines.append(f"   {g['note']}")
-        if g["avg_rate"]:
-            lines.append(f"   누적 {g['spent_krw']:,.0f}원 → {g['bought_foreign']:,.0f} {g['currency']},"
-                         f" 평균 {fmt(g['currency'], g['avg_rate'])}")
+        lines += ["", "다가오는 일정: " + " · ".join(f"{freeview.dday(e['days'])} {e['name']}" for e in w["events"][:2])]
     return "\n".join(lines)
 
 
@@ -301,16 +295,21 @@ def schedule_text(events: list[dict], today: dt.date, goals: list | None = None,
     return "\n".join(out)
 
 
-def buy_prompts(plan: dict, currency: str, price: float, reason: str) -> list[tuple[str, str]]:
-    """해당 통화 목표 중 이번 주 살 금액이 남은 것 → (메시지, 버튼 콜백 데이터) 목록."""
-    out = []
-    for i, g in enumerate(plan.get("goals", [])):
-        if g["currency"] != currency or not g["buy_krw"] or g["buy_krw"] < 1000:
+def toss_setup_text(plan: dict) -> str | None:
+    """월요일 아침: 이번 주 토스 '원하는 환율에 환전하기'에 걸어 둘 목표 환율·금액 (한눈에). 살 금액이 없으면 None."""
+    items = []
+    for g in plan.get("goals", []):
+        if not g.get("buy_krw") or g["buy_krw"] < 1000 or not g.get("target_rate"):
             continue
-        foreign = round(g["buy_krw"] / price, 2 if currency == "USD" else 0)
-        krw = foreign * price
-        text = (f"🔔 {reason}\n[{g['goal']}] 지금 {fmt(currency, price)}\n"
-                f"권장: {krw:,.0f}원 → {foreign:,.{2 if currency == 'USD' else 0}f} {currency} 환전\n"
-                f"판단: {g['label']} · {g['note']}\n토스에서 환전 후 아래 버튼을 눌러 기록하세요.")
-        out.append((text, f"buy:{i}:{foreign}:{price:.6f}"))
-    return out
+        cur, t, now = g["currency"], g["target_rate"], g["rate"]
+        name = "달러" if cur == "USD" else "엔화(100엔)"
+        k = 100 if cur == "JPY" else 1
+        d = 0 if cur == "USD" else 1
+        gap = (t / now - 1) * 100
+        items.append(f"{name} {t * k:,.{d}f}원 이하 · {g['buy_krw']:,.0f}원\n"
+                     f"  지금 {now * k:,.{d}f}원" + (f", {abs(gap):.1f}% 내려오면 환전" if gap < -0.05 else ", 바로 환전"))
+    if not items:
+        return None
+    return ("이번 주 토스 자동 환전\n" + "\n".join(items)
+            + "\n\n토스 > 외화통장 > 원하는 환율에 환전하기 · 기간은 일요일까지\n"
+            "안 닿으면 다음 주 금액에 합쳐져요. 환전되면 캡처를 채팅에 올려 기록하세요.")

@@ -1,19 +1,19 @@
 """상시 서버용 실시간 환율 서비스 (오라클/AWS 등 리눅스 VM).
 
-- 15초마다 하나은행 고시 매매기준율을 확인해 오늘 기록(fx.json)을 갱신
-- 오늘 최저가를 새로 찍으면 텔레그램 + 앱 알림(웹 푸시, fxbuyer/webpush.py) 발송
+- 15초마다 하나은행 고시 매매기준율을 확인해 오늘 기록(fx.json)을 갱신 (리포트·계산용)
+- 알림은 텔레그램 + 앱 알림(웹 푸시, fxbuyer/webpush.py). 목표 환율·급변·최저가 알림은
+  토스 앱(환율 알림·원하는 환율에 환전하기)과 겹쳐서 2026-12-05에 뺌
 - 앱 채팅: /plan/say(메시지), /plan/capture(캡처), /plan/act(알림 버튼), /plan/backup(백업 zip)
 - HTTP (기본 127.0.0.1:8787, 앞단 Caddy가 HTTPS 처리)
     GET /fx.json  : 웹페이지용 오늘 전체 기록 (GitHub Pages의 data/fx.json과 같은 형식)
     GET /rates    : 최신 고시만 (Cloudflare Worker와 같은 형식)
     GET /health   : 상태 확인
-    GET /         : 웹페이지 (docs/ 폴더를 그대로 제공 → 서버 주소만으로 접속 가능)
+    GET /         : /plan 으로 이동 (docs/의 아이콘·sw.js 등은 그대로 제공)
     GET /plan     : 내 환전 계획·기록 (FX_PASSWORD 비밀번호, 아이디는 아무거나)
 - 환전 계획 (FX_CONFIG 예산 설정 + 과거 환율 + 뉴스): 30분마다 계산
-    오늘 최저가 신호 → 텔레그램 '지금 OO원 환전' + [✅ 환전했어요] 버튼(누르면 기록)
-    평일 09:30 계획 요약, 금요일 14:00 이번 주 남은 금액 알림
-- 생활 기능 (fxbuyer/extras.py): 목표 환율 알림(/alert), 환율 계산기('3500엔'),
-    월간 절약 리포트(매달 1일, /report), 급변 알림(전일 대비 1%↑, 뉴스 요약), 남은 엔화 처리(/leftover)
+    월요일 09:30 '토스 자동 환전에 걸어 둘 목표 환율·금액' (요약에 붙여서), 평일 09:30 계획 요약
+- 생활 기능 (fxbuyer/extras.py): 환율 계산기('3500엔'), 월간 절약 리포트(매달 1일, /report),
+    수익 알림, 남은 엔화 처리(/leftover)
 
 실행:  python -m server.live_server   (저장소 루트에서)
 """
@@ -73,6 +73,8 @@ _plan_wake = threading.Event()
 # out(text, button=None, link=None): button = (이름, 동작 data), link = (이름, https 주소)
 def _tg(text: str, button: tuple[str, str] | None = None, link: tuple[str, str] | None = None) -> None:
     """텔레그램으로만 (텔레그램에서 온 명령의 답)."""
+    if link and not link[1].startswith("https://"):
+        link = None  # 텔레그램 버튼은 전체 주소만 됨
     if button:
         telegram.send_button(text, button[0], button[1], link)
     elif link:
@@ -86,6 +88,8 @@ def _push(text: str, button: tuple[str, str] | None = None, link: tuple[str, str
     if button:  # 알림을 누르면(아이폰은 버튼이 없음) 앱에서 '기록할까요?' 확인
         url = "/plan?act=" + urllib.parse.quote(button[1]) + (
             "&toss=" + urllib.parse.quote(link[1]) if link else "") + "#plan"
+    elif link and link[1].startswith(("/", os.environ.get("FX_PUBLIC_URL") or "/")):
+        url = link[1]  # 예: 월요일 토스 자동 환전 알림 → 누르면 토스 도우미
     webpush.send(webpush.message(text, action=button, url=url))
 
 
@@ -193,35 +197,17 @@ def _avg_rates() -> dict[str, float | None]:
     return out
 
 
-def _move_alert(cur: str, price: float, prev: float) -> None:
-    """급변 알림: 뉴스를 새로 분석해서 이유와 함께 보냄 (별도 스레드)."""
-    try:
-        def force_news(st):  # 뉴스·지표를 새로 받아 판단
-            st.setdefault("news_cache", {})["ts"] = 0
-            st.setdefault("world_cache", {})["ts"] = 0
-            st.setdefault("briefing", {})["ts"] = 0
-        _mutate_state(force_news)
-        plan = refresh_plan()
-        outlook = (plan or {}).get("outlooks", {}).get(cur)
-        notify(extras.move_text(cur, price, prev, outlook))
-    except Exception as e:  # noqa: BLE001
-        print(f"[move] 실패: {e}", flush=True)
-
-
 def check_live(data: dict, quotes: dict) -> None:
-    """매 수집마다: 목표 환율 도달 + 급변 감지."""
+    """매 수집마다: 수익 알림 (평균가보다 기준% 오르면)."""
     if not alerts_on() or not quotes:
         return
-    current = {c: q[0] for c, q in quotes.items()}
-    cfg = _cfg()
-    pct = cfg.move_alert_pct if cfg else 1.0
     today = dt.datetime.now(KST).date().isoformat()
-    moves = []
-
     hold = extras.holdings(ledger.load_purchases(), ledger.load_sales())
+    if not hold:
+        return
 
     def work(st):
-        fired, st["alerts"] = extras.check_alerts(st.get("alerts", []), current)
+        fired = []
         pseen = st.setdefault("profit_seen", {})
         ppct = st.get("profit_pct", extras.PROFIT_PCT)
         for cur, (price, ts) in quotes.items():
@@ -229,19 +215,10 @@ def check_live(data: dict, quotes: dict) -> None:
                 m = extras.profit_alert(pseen, cur, price, *hold[cur], ppct)
                 if m:
                     fired.append(m)
-        seen = st.setdefault("move_seen", {})
-        for cur, (price, ts) in quotes.items():
-            prev = data.get("currencies", {}).get(cur, {}).get("prev_close")
-            if dt.datetime.fromtimestamp(ts, KST).date().isoformat() != today:
-                continue  # 주말·휴일: 오늘 고시 없음
-            if extras.should_alert_move(seen, today, cur, extras.move_level(price, prev, pct)):
-                moves.append((cur, price, prev))
         return fired
 
     for msg in _mutate_state(work):
         notify(msg)
-    for args in moves:
-        threading.Thread(target=_move_alert, args=args, daemon=True).start()
 
 
 def daily_extras(plan: dict, now: dt.datetime) -> None:
@@ -382,18 +359,16 @@ def _report_cmd(text: str) -> str:
 def page_extras(month: str | None) -> dict:
     """/plan 페이지의 '생활 도구' 영역에 필요한 값."""
     with _lock:
-        daily, prev = dict(_state["daily"]), dict(_state["prev"])
+        daily = dict(_state["daily"])
     st = ledger.load_state()
     ps = ledger.load_purchases()
     this_month = dt.datetime.now(KST).date().isoformat()[:7]
     months = sorted({p.date.isoformat()[:7] for p in ps} | {this_month}, reverse=True)
     month = month if month in months else this_month
-    cfg = _cfg()
     lo = st.get("leftover")
     return {
-        "current": _current(), "avg": _avg_rates(), "prev": prev,
-        "alerts": st.get("alerts", []), "telegram": telegram.enabled(),
-        "move_pct": cfg.move_alert_pct if cfg else 1.0,
+        "current": _current(), "avg": _avg_rates(),
+        "telegram": telegram.enabled(),
         "month": month, "months": months, "report": extras.monthly_stats(ps, daily, month),
         "report_total": extras.total_savings(ps, daily),
         "leftover": lo, "leftover_advice": leftover_advice(lo["amount"], fresh=False) if lo and lo.get("amount") else None,
@@ -577,33 +552,23 @@ def _undo(data: str) -> str:
     return ("판매 기록을 지웠어요" if kind == "unsell" else "자동 기록을 지웠어요") if ok else "지울 기록을 찾지 못했어요 (이미 지웠을 수 있어요)"
 
 
-def _toss_link(cur: str, data: str) -> tuple[str, str] | None:
-    """텔레그램 '토스 열기' 버튼 (https 주소가 있어야 함: FX_PUBLIC_URL)."""
-    base = os.environ.get("FX_PUBLIC_URL", "").rstrip("/")
-    if not base.startswith("https://"):
-        return None
-    try:
-        _, _, foreign, price = data.split(":")
-        krw = round(float(foreign) * float(price))
-    except ValueError:
-        return None
-    q = urllib.parse.urlencode({"cur": cur, "f": foreign, "krw": krw})
-    return "토스 열기", f"{base}/go/toss?{q}"
-
-
-def _send_prompts(cur: str, price: float, reason: str) -> int:
-    plan = refresh_plan()
+def toss_setup(plan: dict | None = None) -> tuple[str, tuple[str, str] | None]:
+    """이번 주 토스 자동 환전 설정 문구 + 토스 도우미 링크(첫 목표)."""
+    plan = plan or refresh_plan()
     if not plan:
-        return 0
-    n = 0
-    for text, data in planner.buy_prompts(plan, cur, price, reason):
-        notify(text, ("✅ 환전했어요 (기록)", data), _toss_link(cur, data))
-        n += 1
-    return n
+        return "예산 설정이 없거나 아직 환율을 못 받았습니다.", None
+    text = planner.toss_setup_text(plan) or "이번 주에 더 환전할 금액이 없어요. 토스 자동 환전이 걸려 있으면 꺼 두세요."
+    g = next((g for g in plan["goals"] if g.get("buy_krw") and g["buy_krw"] >= 1000), None)
+    if not g:
+        return text, None
+    q = urllib.parse.urlencode({"cur": g["currency"], "f": f'{g["buy_foreign"]:.2f}', "krw": f'{g["buy_krw"]:.0f}',
+                                "t": f'{g["target_rate"]:.6f}'})
+    base = os.environ.get("FX_PUBLIC_URL", "").rstrip("/")
+    return text, ("토스에서 설정", f"{base}/go/toss?{q}" if base.startswith("https://") else f"/go/toss?{q}")
 
 
 def plan_loop() -> None:
-    """30분마다 계획 갱신 + 아침 요약 + 금요일 남은 금액 알림."""
+    """30분마다 계획 갱신 + 평일 아침 요약 (월요일엔 토스 자동 환전 설정을 붙임)."""
     while True:
         _plan_wake.wait(PLAN_EVERY_SEC)
         _plan_wake.clear()
@@ -615,22 +580,22 @@ def plan_loop() -> None:
             now = dt.datetime.now(KST)
             st = ledger.load_state()
             today = now.date().isoformat()
-            if now.weekday() < 5 and (now.hour, now.minute) >= (9, 30) and st.get("last_morning") != today:
-                notify(planner.report_text(plan))
-                st["last_morning"] = today
             week = f"{now.isocalendar()[0]}-W{now.isocalendar()[1]}"
-            if now.weekday() == 4 and now.hour >= 14 and st.get("last_friday") != week:
-                with _lock:
-                    quotes = dict(_state["quotes"])
-                for cur, (price, _ts) in quotes.items():
-                    _send_prompts(cur, price, f"{cur} 이번 주 남은 환전 금액 (금요일 알림)")
-                st["last_friday"] = week
+            if now.weekday() < 5 and (now.hour, now.minute) >= (9, 30) and st.get("last_morning") != today:
+                text, link = planner.report_text(plan), None
+                if st.get("last_toss_week") != week:  # 그 주 첫 평일(보통 월요일) 아침
+                    setup, link = toss_setup(plan)
+                    if planner.toss_setup_text(plan):
+                        text = setup + "\n\n" + text
+                    st["last_toss_week"] = week
+                notify(text, link=link)
+                st["last_morning"] = today
             backup = now.weekday() == 6 and now.hour >= 21 and st.get("last_backup") != week
             if backup:
                 st["last_backup"] = week
             with _plan_lock:
                 fresh = ledger.load_state()
-                fresh.update({k: st[k] for k in ("last_morning", "last_friday", "last_backup") if k in st})
+                fresh.update({k: st[k] for k in ("last_morning", "last_toss_week", "last_backup") if k in st})
                 ledger.save_state(fresh)
             if backup:
                 send_backup("주간 자동 백업 (매주 일요일 21시)")
@@ -676,11 +641,6 @@ def action_desc(data: str) -> str:
     return ""
 
 
-def _alert_cmd(st: dict, text: str) -> str:
-    reply, st["alerts"] = extras.handle_alert_cmd(text, st.get("alerts", []), _current())
-    return reply
-
-
 def handle_text(raw: str, out=_tg, brief: bool = False) -> None:
     """명령·기록·계산 메시지 처리 (텔레그램 채팅과 앱 채팅 공통). brief: 앱 채팅용 짧은 답."""
     text = extras.normalize_command(raw or "")
@@ -699,9 +659,6 @@ def handle_text(raw: str, out=_tg, brief: bool = False) -> None:
             reply = planner.parse_bought(cfg, text)
         out(reply)
         _plan_wake.set()
-    elif cmd in ("/alert", "/alerts"):
-        reply = _mutate_state(lambda st: _alert_cmd(st, text))
-        out(reply)
     elif cmd == "/news":
         if brief:  # 앱: 기다리지 않게 직전 계획으로 3줄
             with _lock:
@@ -715,12 +672,8 @@ def handle_text(raw: str, out=_tg, brief: bool = False) -> None:
         plan = refresh_plan()
         out(planner.news_text(plan) if plan else "예산 설정이 없거나 아직 환율을 못 받았습니다.")
     elif cmd == "/toss":
-        base = os.environ.get("FX_PUBLIC_URL", "").rstrip("/")
-        if base.startswith("https://"):
-            out("토스에서 환전하세요. 끝나면 '30000엔 샀어'처럼 보내거나 캡처를 올리면 기록돼요.",
-                link=("토스 열기", base + "/go/toss"))
-        else:
-            out("서버 주소(FX_PUBLIC_URL)가 없어요. update.sh를 한 번 실행해 주세요.")
+        text, link = toss_setup()
+        out(text, link=link)
     elif cmd == "/pushtest":
         if not webpush.has_subs():
             out("알림 받는 기기가 없어요. 알림 탭에서 '이 기기에서 알림 받기'를 먼저 눌러주세요.")
@@ -754,7 +707,7 @@ def handle_text(raw: str, out=_tg, brief: bool = False) -> None:
         amt = extras.parse_amount(text)
         out(extras.calc_text(*amt, _current(), _avg_rates()) if amt else
             "금액을 '3500엔', '$25', '5만원' 처럼 보내면 환산해 드려요.\n"
-            "명령: 뉴스 · 금리 · 계획 · 리포트 · 알림 · 수익 · 도움말 (앞에 / 없이 보내도 돼요)\n"
+            "명령: 뉴스 · 금리 · 계획 · 토스 · 리포트 · 수익 · 도움말 (앞에 / 없이 보내도 돼요)\n"
             "기록: '30000엔 샀어' · '30000엔 팔았어'")
 
 
@@ -800,17 +753,12 @@ def _rates_payload(data: dict, quotes: dict) -> dict:
 
 
 def macro_loop() -> None:
-    """2분마다 엔/달러·닛케이·달러인덱스·미 10년 금리 + 엔/달러 1시간 급변 알림."""
+    """2분마다 엔/달러·닛케이·달러인덱스·미 10년 금리 (정세 탭 표시용) + 기준금리 확인."""
     while True:
         try:
             snap = livemarket.snapshot()
             with _lock:
                 _state.update(macro=snap, macro_json=json.dumps(snap, ensure_ascii=False).encode())
-            if alerts_on():
-                msg = _mutate_state(lambda st: livemarket.move_alert(
-                    st.setdefault("macro_seen", {}), snap["items"].get("USDJPY"), time.time()))
-                if msg:
-                    notify(msg)
         except Exception as e:  # noqa: BLE001
             print(f"[macro] 실패: {e}", flush=True)
         check_policy()
@@ -927,15 +875,8 @@ def poll_loop() -> None:
             prev = {c: v.get("prev_close") for c, v in data.get("currencies", {}).items()}
             with _lock:
                 _state.update(daily=daily, quotes=dict(quotes), prev=prev)
-            for m in msgs:
+            for m in msgs:  # 오늘 최저가 기록은 로그에만 (알림은 토스 자동 환전이 대신함)
                 print(m, flush=True)
-                try:
-                    cur = m.split()[1]
-                    # 이번 주 살 금액이 남아 있으면 '지금 OO원 환전' + 기록 버튼, 아니면 최저가 알림만
-                    if not (cur in quotes and _send_prompts(cur, quotes[cur][0], m.splitlines()[0].lstrip("🔔 "))):
-                        notify(m)
-                except Exception as e:  # noqa: BLE001
-                    print(f"[notify] 실패: {e}", flush=True)
             body = json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode()
             rates = json.dumps(_rates_payload(data, quotes), ensure_ascii=False).encode()
             with _lock:
@@ -1089,7 +1030,7 @@ class Handler(BaseHTTPRequestHandler):
         path = self.path.split("?")[0]
         if path == "/hook/toss":
             return self._hook()
-        if path not in ("/plan/record", "/plan/alert", "/plan/leftover", "/plan/delete", "/plan/delete_sale",
+        if path not in ("/plan/record", "/plan/leftover", "/plan/delete", "/plan/delete_sale",
                         "/plan/login", "/plan/logout") + APP_POSTS:
             return self._send(404, b'{"error":"not found"}')
         # 다른 사이트에서 몰래 보내는 요청 차단 (Origin/Referer가 이 서버여야 함)
@@ -1109,7 +1050,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self._authed():
             return
         if path != "/plan/record":
-            anchor = {"/plan/leftover": "#leftover", "/plan/delete": "#history", "/plan/delete_sale": "#history"}.get(path, "#alerts")
+            anchor = {"/plan/leftover": "#leftover", "/plan/delete": "#history", "/plan/delete_sale": "#history"}.get(path, "#plan")
             return self._redirect(self._tool_post(path, form), anchor)
         cfg = _cfg()
         try:
@@ -1193,11 +1134,7 @@ class Handler(BaseHTTPRequestHandler):
                 return "기록을 지웠어요." if ok else "지울 기록을 찾지 못했어요 (이미 지웠을 수 있어요)."
             if path == "/plan/leftover":
                 return set_leftover(float(f.get("amount", "0").replace(",", "") or 0)).splitlines()[0]
-            if f.get("action") == "del":
-                cmd = f"/alert del {int(f['idx'])}"
-            else:
-                cmd = f"/alert {f['cur']} {f['rate']}"
-            return _mutate_state(lambda st: _alert_cmd(st, cmd)).splitlines()[0]
+            return "알 수 없는 요청이에요."
         except (KeyError, ValueError):
             return "입력값을 확인하세요."
 
@@ -1251,12 +1188,15 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(data)
             return
+        if path in ("", "/", "/index.html"):  # 실시간 환율 화면은 토스 앱과 겹쳐서 뺌 → 앱으로
+            return self._go("/plan")
         if path in ("/fx.json", "/data/fx.json"):
             self._send(200, st["fx"])
         elif path == "/go/toss":  # 토스 앱 열기 + 권장 금액 복사 (개인 기록 없음, 로그인 불필요)
             q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
             self._send(200, plan_page.toss_page(q.get("cur", [""])[0], q.get("f", [""])[0],
-                                                q.get("krw", [""])[0]).encode(), "text/html; charset=utf-8")
+                                                q.get("krw", [""])[0], q.get("t", [""])[0]).encode(),
+                       "text/html; charset=utf-8")
         elif path == "/rates":
             self._send(200, st["rates"])
         elif path == "/macro.json":  # 실시간 해외 지표 (개인 정보 없음)

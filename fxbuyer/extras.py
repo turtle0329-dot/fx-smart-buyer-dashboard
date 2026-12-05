@@ -1,9 +1,7 @@
 """반자동 모드 생활 기능 (네트워크 없는 순수 함수 → 테스트 가능).
 
-① 목표 환율 알림   /alert JPY 900  → 100엔이 900원 이하가 되면 한 번 알림
 ② 환율 계산기      '3500엔', '$25', '5만원' 처럼 보내면 원화/외화로 환산
 ③ 월간 절약 리포트 매달 1일 지난달 결과, /report [YYYY-MM]
-④ 급변 알림        전일 대비 move_alert_pct(기본 1%) 넘게 움직이면 뉴스 요약과 함께
 ⑥ 남은 엔화 처리   /leftover 30000 → 보관할지 원화로 되팔지 + 되팔기 좋은 때 알림
 
 환율은 모두 '외화 1단위당 원화' (엔화도 1엔 기준, 표시할 때만 100엔).
@@ -20,7 +18,6 @@ from .ledger import Purchase
 from .rates import fmt
 
 CUR_NAME = {"USD": "달러", "JPY": "엔"}
-MAX_ALERTS = 10
 
 
 def _num(s: str) -> float:
@@ -41,7 +38,6 @@ ALIASES = {
     "뉴스": "/news", "정세": "/news", "news": "/news", "브리핑": "/news",
     "계획": "/plan", "plan": "/plan", "현황": "/plan",
     "리포트": "/report", "report": "/report", "보고서": "/report",
-    "알림": "/alert", "알림목록": "/alert", "alert": "/alert",
     "도움말": "/help", "help": "/help", "사용법": "/help", "명령어": "/help", "?": "/help",
     "남은엔화": "/leftover", "기록": "/bought", "토스": "/toss", "환전": "/toss",
     "백업": "/backup", "backup": "/backup",
@@ -51,14 +47,14 @@ ALIASES = {
     "수익": "/profit", "팔기": "/profit", "매도": "/profit", "profit": "/profit",
 }
 BOT_COMMANDS = [  # 텔레그램 입력창의 / 메뉴에 보이는 목록
-    ("plan", "이번 주 환전 계획"), ("news", "국제 정세·오늘의 브리핑"), ("schedule", "금리 결정·여행 일정"), ("rate", "기준금리 (미국·한국·일본)"), ("alert", "목표 환율 알림 (예: /alert JPY 900)"),
+    ("plan", "이번 주 환전 계획"), ("news", "국제 정세·오늘의 브리핑"), ("schedule", "금리 결정·여행 일정"), ("rate", "기준금리 (미국·한국·일본)"),
     ("toss", "토스 앱 열기"), ("report", "월간 절약 리포트"), ("leftover", "여행 후 남은 엔화"), ("bought", "환전 직접 기록"),
     ("profit", "지금 팔면 얼마 · 오르면 알림"), ("backup", "기록 백업 파일 받기"), ("help", "사용법"),
 ]
 
 
 def normalize_command(text: str) -> str:
-    """'뉴스' → '/news', '알림 JPY 900' → '/alert JPY 900'. 명령이 아니면 그대로."""
+    """'뉴스' → '/news', '리포트 2026-11' → '/report 2026-11'. 명령이 아니면 그대로."""
     if text.replace(" ", "") == "알림테스트":
         return "/pushtest"
     parts = text.strip().split(maxsplit=1)
@@ -66,73 +62,6 @@ def normalize_command(text: str) -> str:
         return text.strip()
     cmd = ALIASES.get(parts[0].lower())
     return f"{cmd} {parts[1]}".strip() if cmd and len(parts) > 1 else (cmd or text.strip())
-
-
-# ---------- ① 목표 환율 알림 ----------
-
-ALERT_HELP = ("형식: /alert <USD|JPY> <환율>\n"
-              "  예) /alert JPY 900   (100엔이 900원 이하가 되면 알림)\n"
-              "  예) /alert USD 1450  (지금보다 높게 적으면 그 이상 오를 때 알림)\n"
-              "목록: /alert   삭제: /alert del <번호>")
-
-
-def alert_list_text(alerts: list[dict]) -> str:
-    if not alerts:
-        return "설정된 목표 환율 알림이 없습니다.\n" + ALERT_HELP
-    lines = ["🎯 목표 환율 알림"]
-    for i, a in enumerate(alerts, 1):
-        lines.append(f"{i}. {a['cur']} {fmt(a['cur'], a['rate'])} {'이하' if a['op'] == '<=' else '이상'}")
-    lines.append("삭제: /alert del <번호>")
-    return "\n".join(lines)
-
-
-def handle_alert_cmd(text: str, alerts: list[dict], current: dict[str, float]) -> tuple[str, list[dict]]:
-    """'/alert ...' 명령 → (답장, 바뀐 알림 목록)."""
-    parts = text.split()[1:]
-    if not parts:
-        return alert_list_text(alerts), alerts
-    if parts[0].lower() in ("del", "삭제", "rm"):
-        try:
-            idx = int(parts[1]) - 1
-            if not 0 <= idx < len(alerts):
-                raise IndexError
-        except (IndexError, ValueError):
-            return "삭제할 번호를 확인하세요. 목록: /alert", alerts
-        removed = alerts[idx]
-        rest = alerts[:idx] + alerts[idx + 1:]
-        return f"삭제했습니다: {removed['cur']} {fmt(removed['cur'], removed['rate'])}", rest
-    if len(parts) != 2 or parts[0].upper() not in CUR_NAME:
-        return ALERT_HELP, alerts
-    cur = parts[0].upper()
-    try:
-        rate = normalize(cur, _num(parts[1]))
-    except ValueError:
-        return ALERT_HELP, alerts
-    if rate <= 0:
-        return ALERT_HELP, alerts
-    if len(alerts) >= MAX_ALERTS:
-        return f"알림은 최대 {MAX_ALERTS}개까지입니다. /alert del <번호> 로 지워주세요.", alerts
-    now = current.get(cur)
-    op = "<=" if now is None or rate <= now else ">="
-    new = alerts + [{"cur": cur, "op": op, "rate": rate}]
-    word = "이하로 내려가면" if op == "<=" else "이상으로 오르면"
-    now_txt = f" (지금 {fmt(cur, now)})" if now else ""
-    return f"🎯 설정 완료: {cur} {fmt(cur, rate)} {word} 알려드릴게요{now_txt}", new
-
-
-def check_alerts(alerts: list[dict], current: dict[str, float]) -> tuple[list[str], list[dict]]:
-    """도달한 알림 → (보낼 메시지, 남은 알림). 한 번 울리면 삭제."""
-    fired, rest = [], []
-    for a in alerts:
-        p = current.get(a["cur"])
-        hit = p is not None and (p <= a["rate"] if a["op"] == "<=" else p >= a["rate"])
-        if hit:
-            word = "이하로 내려왔어요 📉" if a["op"] == "<=" else "이상으로 올랐어요 📈"
-            fired.append(f"🎯 목표 환율 도달: {a['cur']} 지금 {fmt(a['cur'], p)}\n"
-                         f"설정하신 {fmt(a['cur'], a['rate'])} {word}")
-        else:
-            rest.append(a)
-    return fired, rest
 
 
 # ---------- ② 환율 계산기 ----------
@@ -252,45 +181,6 @@ def won(saved: float) -> str:
     if abs(saved) < 1:
         return "차이 없음"
     return f"{saved:,.0f}원 아낌" if saved > 0 else f"{-saved:,.0f}원 더 씀"
-
-
-# ---------- ④ 급변 알림 ----------
-
-def move_level(price: float, prev_close: float | None, pct: float) -> int:
-    """전일 대비 변동을 pct 단위 단계로 (+2 = 2×pct 이상 급등, -1 = pct 이상 급락, 0 = 보통)."""
-    if not prev_close or pct <= 0:
-        return 0
-    chg = (price / prev_close - 1) * 100
-    lvl = int(abs(chg) // pct)
-    return lvl if chg > 0 else -lvl
-
-
-def should_alert_move(seen: dict, today: str, cur: str, level: int) -> bool:
-    """같은 날 같은 방향은 더 큰 단계로 커질 때만 다시 알림. seen은 제자리에서 갱신."""
-    if level == 0:
-        return False
-    if seen.get("date") != today:
-        seen.clear()
-        seen["date"] = today
-    key = f"{cur}:{'up' if level > 0 else 'down'}"
-    if abs(level) <= seen.get(key, 0):
-        return False
-    seen[key] = abs(level)
-    return True
-
-
-def move_text(cur: str, price: float, prev_close: float, outlook: dict | None) -> str:
-    chg = (price / prev_close - 1) * 100
-    up = chg > 0
-    lines = [f"{'⚡📈' if up else '⚡📉'} {cur} {'급등' if up else '급락'} {chg:+.2f}%",
-             f"  지금 {fmt(cur, price)} (전일 {fmt(cur, prev_close)})"]
-    if outlook:
-        lines.append(f"  뉴스: {outlook.get('summary', '')}")
-        if outlook.get("drivers"):
-            lines.append("  요인: " + ", ".join(outlook["drivers"]))
-    lines.append("  → " + ("급등 중엔 서두르지 말고 계획된 금액만 나눠서."
-                           if up else "싸게 살 기회일 수 있어요. 오늘 최저가 신호를 기다려 보세요."))
-    return "\n".join(lines)
 
 
 # ---------- ⑥ 여행 후 남은 엔화 ----------

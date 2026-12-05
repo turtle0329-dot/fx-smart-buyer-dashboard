@@ -117,3 +117,26 @@ def plan_invest(goal, today: dt.date, rate: float, score: float, spent_krw_total
 def months_between(start: dt.date, today: dt.date) -> int:
     """시작월 포함 경과 개월 수 (같은 달이면 1)."""
     return (today.year - start.year) * 12 + (today.month - start.month) + 1
+
+
+def toss_target(closes: list[float], current: float, score: float, days_left: int | None = None) -> float:
+    """토스 '원하는 환율에 환전하기'에 걸어 둘 목표 환율 (외화 1단위당 원화).
+
+    최근 60거래일의 하루 변동폭으로 '한 주에 흔히 내려오는 폭'을 구하고,
+    점수가 높을수록(쌀수록) 지금 가격 가까이, 낮을수록(비쌀수록) 더 아래에 건다.
+    출발 7일 이내면 지금 가격 (바로 환전).
+    """
+    if days_left is not None and days_left <= 7:
+        return current
+    w = [c for c in closes[-61:] if c > 0]
+    rets = [b / a - 1 for a, b in zip(w, w[1:])]
+    if len(rets) >= 10:
+        m = sum(rets) / len(rets)
+        week = (sum((r - m) ** 2 for r in rets) / (len(rets) - 1)) ** 0.5 * 5 ** 0.5
+    else:
+        week = 0.01
+    week = min(max(week, 0.003), 0.03)
+    depth = 0.25 if score >= 0.3 else 0.5 if score >= 0 else 0.75 if score >= -0.3 else 1.0
+    t = current * (1 - week * depth)
+    step = 1.0 if current >= 100 else 0.001  # 달러 1원, 엔화 100엔당 0.1원 단위로 내림 (토스에 넣기 쉽게)
+    return round(int(t / step) * step, 3)

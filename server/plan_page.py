@@ -87,12 +87,6 @@ th { color:var(--muted); font-weight:600; }
 .list li { display:flex; justify-content:space-between; align-items:center; padding:7px 0; border-bottom:1px dashed var(--line); font-size:14px; }
 .list form { display:inline; }
 button.ghost { background:transparent; color:var(--muted); border:1px solid var(--line); padding:4px 10px; font-size:12px; }
-.move { display:grid; gap:12px; }
-.move-row { display:grid; grid-template-columns:44px 1fr auto; gap:10px; align-items:center; font-size:14px; }
-.meter { position:relative; height:10px; background:var(--track); border-radius:99px; }
-.meter i { position:absolute; top:0; height:100%; border-radius:99px; }
-.meter .mid { position:absolute; left:50%; top:-3px; width:2px; height:16px; background:var(--muted); }
-.meter .th { position:absolute; top:-3px; width:1px; height:16px; background:var(--line); border-left:1px dashed var(--muted); }
 .up { color:var(--up); } .down { color:var(--down); }
 .save { font-size:24px; font-weight:800; font-variant-numeric:tabular-nums; }
 .cum { display:flex; flex-direction:column; gap:2px; padding:12px 14px; margin:4px 0 12px; border-radius:14px; background:var(--track); }
@@ -114,6 +108,16 @@ main { position:relative; }
 .goal-top .big { white-space:nowrap; font-size:clamp(22px, 6.4vw, 28px); }
 .goal-top > div:last-child { min-width:0; }
 @media (max-width:640px) { .ring { width:92px; } .goal-top { gap:12px; } }
+.hero { background:var(--accent-soft); border-radius:16px; padding:16px; margin-top:12px; }
+.hero.done { background:var(--track); }
+.hero-rate { font-size:clamp(26px, 8vw, 32px); font-weight:800; letter-spacing:-.6px; font-variant-numeric:tabular-nums; margin:4px 0 2px; color:var(--text); }
+.hero-rate span { font-size:18px; font-weight:700; color:var(--gray-2); }
+.hero-sub { font-size:15px; margin-bottom:2px; font-variant-numeric:tabular-nums; }
+.stats { display:grid; grid-template-columns:repeat(auto-fit, minmax(0, 1fr)); gap:8px; margin-top:12px; }
+.stat { display:flex; flex-direction:column; gap:2px; padding:10px 12px; border-radius:12px; background:var(--bg); min-width:0; }
+.stat b { font-size:17px; font-weight:800; font-variant-numeric:tabular-nums; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.stat .small { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.why { margin-top:10px; }
 .week { display:flex; flex-wrap:wrap; gap:10px; align-items:center; justify-content:space-between;
         background:var(--accent-soft); border-radius:10px; padding:12px 14px; margin-top:14px; }
 .week-amt { font-size:20px; font-weight:800; font-variant-numeric:tabular-nums; margin:2px 0; }
@@ -125,6 +129,7 @@ main { position:relative; }
 .tp-cap { color:var(--muted); font-size:14px; font-weight:600; }
 .tp-h { font-size:24px; font-weight:800; letter-spacing:-.6px; margin:6px 0 26px; line-height:1.35; }
 .tp-card { background:var(--card); border-radius:22px; padding:22px 20px; }
+.tp-card + .tp-card { margin-top:12px; }
 .tp-lbl { color:var(--muted); font-size:14px; }
 .tp-amt { font-size:38px; font-weight:800; letter-spacing:-1.2px; font-variant-numeric:tabular-nums; margin:4px 0 2px; }
 .tp-sub { color:var(--muted); font-size:15px; }
@@ -334,60 +339,64 @@ ICON = {
 }
 
 
+def _short_rate(cur: str, r: float) -> str:
+    """한눈에 보기용: 1,449원 / 922.2원(100엔)."""
+    return f"{r:,.0f}원" if cur == "USD" else f"{r * 100:,.1f}원"
+
+
+def _man(krw: float) -> str:
+    return f"{krw / 10000:,.1f}만원".replace(".0만", "만") if krw >= 10000 else f"{krw:,.0f}원"
+
+
 def _goal_card(g: dict) -> str:
+    """목표 카드: 맨 위 '이번 주 토스에 걸어 둘 환율' → 아래 숫자 3칸 (한눈에)."""
     cur = g["currency"]
     budget, spent = g.get("budget_krw"), g.get("spent_krw") or 0
     frac = spent / budget if budget else 0
-    fx = (lambda v: f"{v:,.2f} USD") if cur == "USD" else (lambda v: f"{v:,.0f} JPY")
-    # 위: 지금까지 환전한 금액
-    avg = fmt(cur, g["avg_rate"]) if g.get("avg_rate") else None
+    fx = (lambda v: f"${v:,.2f}") if cur == "USD" else (lambda v: f"¥{v:,.0f}")
     bought = g["bought_foreign"] or 0
-    big = f"${bought:,.2f}" if cur == "USD" else f"¥{bought:,.0f}"
-    total = (f'<div class="small">지금까지 환전</div><div class="big">{big}</div>'
-             f'<div class="small">{spent:,.0f}원 사용' + (f' · 평균 {avg}' if avg else "") + "</div>")
-    if budget:
-        total += f'<div class="small">남은 원금 {max(0, budget - spent):,.0f}원</div>'
-    # 아래: 이번 주 남은 권장 금액 + 토스 버튼
-    if g["buy_krw"] and g["buy_krw"] >= 1000:
-        q = f'cur={cur}&f={g["buy_foreign"]:.2f}&krw={g["buy_krw"]:.0f}'
-        week = (f'<div class="week"><div><div class="small">이번 주 남은 권장 금액</div>'
-                f'<div class="week-amt">{g["buy_krw"]:,.0f}원 <span class="small">≈ {fx(g["buy_foreign"])}</span></div>'
-                f'<div class="small">최저가 신호가 오면 알림으로 알려요</div></div>'
-                f'<a class="toss-btn" href="/go/toss?{q}">토스에서 환전</a></div>')
-    elif g["buy_krw"] is not None:
-        week = '<div class="week"><div class="small">이번 주 몫은 다 샀어요</div></div>'
-    else:
-        week = '<div class="week"><div class="small">목표 금액이 없어요</div></div>'
-    kind = (f'월 예산 {g["monthly_krw"]:,.0f}원' if g["type"] == "invest" and g.get("monthly_krw")
-            else f'출발일 {g.get("deadline") or "미정"}')
-    rows = [
-        ("점수", f'{g["score"]:+.2f} (기본 ×{g["mult"]})'),
-        ("120일 위치", f'하위 {g["percentile"] * 100:.0f}%'),
-        ("지금 환율", fmt(cur, g["rate"])),
-    ]
-    kv = "".join(f"<span>{escape(k)}</span><b>{escape(v)}</b>" for k, v in rows)
     held, cost = g.get("held", (bought, bought * (g.get("avg_rate") or 0)))
-    if held > 0 and cost > 0:  # 지금 팔면 얼마인지 (가진 만큼, 평균가 대비)
+    # 1) 이번 주 할 일
+    if g["buy_krw"] and g["buy_krw"] >= 1000:
+        tr = g.get("target_rate") or g["rate"]
+        gap = (tr / g["rate"] - 1) * 100
+        q = f'cur={cur}&f={g["buy_foreign"]:.2f}&krw={g["buy_krw"]:.0f}&t={tr:.6f}'
+        hero = (f'<div class="hero"><div class="small">이번 주 토스 자동 환전</div>'
+                f'<div class="hero-rate">{escape(_short_rate(cur, tr))} <span>{"(100엔) " if cur == "JPY" else ""}이하</span></div>'
+                f'<div class="hero-sub"><b>{g["buy_krw"]:,.0f}원</b> ≈ {fx(g["buy_foreign"])} · 일요일까지</div>'
+                f'<div class="small">지금 {escape(_short_rate(cur, g["rate"]))}'
+                + (f' · {abs(gap):.1f}% 내려오면 환전' if gap < -0.05 else ' · 바로 환전') + '</div>'
+                f'<a class="toss-btn block" href="/go/toss?{q}">토스에서 설정</a></div>')
+    elif g["buy_krw"] is not None:
+        hero = ('<div class="hero done"><div class="hero-rate" style="font-size:20px">이번 주 몫은 다 샀어요</div>'
+                f'<div class="small">지금 {escape(fmt(cur, g["rate"]))} · 토스 자동 환전이 걸려 있으면 꺼 두세요</div></div>')
+    else:
+        hero = '<div class="hero done"><div class="small">목표 금액이 없어요</div></div>'
+    # 2) 숫자 3칸: 지금까지 · 원금 사용 · 지금 팔면
+    stats = [("지금까지", fx(held if held < bought - 1e-9 else bought), f'평균 {_short_rate(cur, g["avg_rate"])}' if g.get("avg_rate") else "기록 없음", "")]
+    if budget:
+        stats.append(("원금 사용", f"{frac * 100:.0f}%", f"남은 {_man(max(0, budget - spent))}", ""))
+    if held > 0 and cost > 0:
         gain = held * g["rate"] - cost
-        pct = (held * g["rate"] / cost - 1) * 100
-        kv += (f'<span>지금 팔면</span><b class="{"up" if gain >= 0 else "down"}">'
-               f'{gain:+,.0f}원 ({pct:+.1f}%)</b>')
+        stats.append(("지금 팔면", f"{gain:+,.0f}원", f"{(held * g['rate'] / cost - 1) * 100:+.1f}%", "up" if gain >= 0 else "down"))
     if g.get("realized") is not None:
         r = g["realized"]
-        kv += f'<span>판 것 손익</span><b class="{"up" if r >= 0 else "down"}">{r:+,.0f}원</b>'
-    if held < bought - 1e-9:
-        total += f'<div class="small">판매 후 남은 {f"${held:,.2f}" if cur == "USD" else f"¥{held:,.0f}"}</div>'
+        stats.append(("판 것 손익", f"{r:+,.0f}원", "", "up" if r >= 0 else "down"))
+    st = "".join(f'<div class="stat"><span class="small">{escape(k)}</span><b class="{c}">{escape(v)}</b>'
+                 f'<span class="small">{escape(sub)}</span></div>' for k, v, sub, c in stats[:3])
+    kind = (f'월 {g["monthly_krw"] // 10000:,.0f}만원' if g["type"] == "invest" and g.get("monthly_krw")
+            else f'출발 {g.get("deadline") or "미정"}')
+    why = f'최근 120일 중 하위 {g["percentile"] * 100:.0f}% 가격 (낮을수록 쌈)'
     return f"""<section class="card" data-cur="{escape(cur)}">
-      <p class="card-title">{escape(g["goal"])} <span class="pill {escape(g["level"])}">{escape(_strip_emoji(g["label"]))}</span></p>
-      <p class="card-sub">{escape(kind)}{f" · 원금 {budget:,.0f}원" if budget else ""}</p>
-      <div class="goal-top">{_ring(frac, f"{frac * 100:.0f}%", "원금 사용")}<div>{total}</div></div>
-      {week}
-      <div class="small" style="margin-top:10px">{escape(g["note"])}</div>
-      <div class="kv">{kv}</div>
+      <p class="card-title">{escape(g["goal"])} <span class="pill {escape(g["level"])}">{escape(_strip_emoji(g["label"]))}</span>
+        <span class="card-sub" style="float:right;margin:4px 0 0">{escape(kind)}</span></p>
+      {hero}
+      <div class="stats">{st}</div>
+      <div class="small why">{escape(_strip_emoji(why))}</div>
     </section>"""
 
 
-JUMP = [("plan", "계획"), ("world", "정세"), ("alerts", "목표 알림"), ("move", "오늘 변동"),
+JUMP = [("plan", "계획"), ("world", "정세"), ("appnoti", "앱 알림"),
         ("report", "월간 리포트"), ("leftover", "남은 엔화"), ("history", "기록")]
 CUR_KO = {"USD": "달러", "JPY": "엔"}
 
@@ -395,7 +404,7 @@ CUR_KO = {"USD": "달러", "JPY": "엔"}
 def _assist_fab(x: dict | None = None) -> str:
     """오른쪽 아래 작은 대화 버튼 → 눌러서 여는 채팅 (텔레그램에서 하던 기록·캡처·계산·명령)."""
     chips = "".join(f'<button type="button" data-say="{c}">{c}</button>'
-                    for c in ("수익", "일정", "뉴스", "금리", "리포트", "도움말"))
+                    for c in ("토스", "수익", "일정", "뉴스", "금리", "리포트", "도움말"))
     rates = json.dumps({"rates": (x or {}).get("current") or {}, "avg": (x or {}).get("avg") or {}}).replace("</", "<\\/")
     return f"""<script>window.FXR={rates};</script><button type="button" class="fab" id="fab" aria-label="채팅 열기" aria-expanded="false" aria-controls="assist">
       <span class="fab-chat">{ICON["chat"]}</span><span class="fab-x">{ICON["close"]}</span></button>
@@ -415,7 +424,7 @@ def _app_card(x: dict) -> str:
     tg = "텔레그램 연결됨" if x["telegram"] else "텔레그램 꺼짐"
     off = "" if x.get("push") else '<div class="note">서버에 알림 기능이 아직 없어요. update.sh를 한 번 실행해 주세요.</div>'
     return f"""<section class="card" id="appnoti"><p class="card-title">앱 알림 · 백업</p>
-      <p class="card-sub">최저가·목표 환율·급변·금요일 남은 금액을 이 폰으로 알려요 · 알림 받는 기기 {n}대 · {tg}</p>
+      <p class="card-sub">월요일 토스 자동 환전 설정·기준금리·수익·리포트를 이 폰으로 알려요 · 알림 받는 기기 {n}대 · {tg}</p>
       <div class="pushst" id="push-st">확인 중…</div>
       <div class="btns"><button type="button" id="push-on" hidden>이 기기에서 알림 받기</button>
         <button type="button" class="ghost" id="push-test" hidden style="padding:9px 14px;font-size:14px">테스트</button>
@@ -434,49 +443,6 @@ def _act_banner(x: dict | None) -> str:
     return (f'<section class="card actbar" id="act"><b>{escape(a["desc"])}</b><div class="row2">{toss}'
             f'<form method="post" action="/plan/act" style="display:inline"><input type="hidden" name="data" value="{escape(a["data"])}">'
             f'<button>{label}</button></form></div></section>')
-
-
-def _alerts_card(x: dict) -> str:
-    items = "".join(
-        f'<li><span>{escape(a["cur"])} <b>{escape(fmt(a["cur"], a["rate"]))}</b> {"이하로 내려가면" if a["op"] == "<=" else "이상으로 오르면"}</span>'
-        f'<form method="post" action="/plan/alert"><input type="hidden" name="action" value="del">'
-        f'<input type="hidden" name="idx" value="{i}"><button class="ghost">삭제</button></form></li>'
-        for i, a in enumerate(x["alerts"], 1))
-    cur = x["current"]
-    ph = lambda c: (f'{cur[c] * (100 if c == "JPY" else 1):,.0f}' if cur.get(c) else "")  # noqa: E731
-    warn = "" if x["telegram"] or x.get("push_devices") else \
-        '<div class="note">알림 받을 곳이 없어요. 아래 \'앱 알림\'을 켜 주세요.</div>'
-    return f"""<section class="card" id="alerts"><p class="card-title">목표 환율 알림</p>
-      <p class="card-sub">도달하면 앱 알림·텔레그램으로 한 번 알려요 (엔화는 100엔 기준)</p>
-      {f'<ul class="list">{items}</ul>' if items else '<div class="empty" style="padding:6px 0 14px">없어요</div>'}
-      <form method="post" action="/plan/alert"><input type="hidden" name="action" value="add">
-        <select name="cur"><option value="JPY">엔화</option><option value="USD">달러</option></select>
-        <input name="rate" inputmode="decimal" required placeholder="예: {ph('JPY') or '900'} (지금)">
-        <button>추가</button></form>{warn}</section>"""
-
-
-def _move_card(x: dict) -> str:
-    pct = x["move_pct"] or 1.0
-    span = pct * 2
-    rows = ""
-    for c in ("USD", "JPY"):
-        p, prev = x["current"].get(c), x["prev"].get(c)
-        if not p or not prev:
-            rows += f'<div class="move-row" data-cur="{c}"><b>{c}</b><span class="small">전일 환율을 받는 중</span><span></span></div>'
-            continue
-        chg = (p / prev - 1) * 100
-        w = min(abs(chg), span) / span * 50
-        left = 50 if chg >= 0 else 50 - w
-        color = "var(--up)" if chg >= 0 else "var(--down)"
-        th = "".join(f'<span class="th" style="left:{50 + d * pct / span * 50:.1f}%"></span>' for d in (-1, 1))
-        rows += (f'<div data-cur="{c}"><div class="move-row"><b>{c}</b><div class="meter">{th}<span class="mid"></span>'
-                 f'<i style="left:{left:.1f}%;width:{w:.1f}%;background:{color}"></i></div>'
-                 f'<span class="{"up" if chg >= 0 else "down"}"><b>{chg:+.2f}%</b></span></div>'
-                 f'<div class="small" style="margin:2px 0 0 54px">지금 {escape(fmt(c, p))} · 전일 {escape(fmt(c, prev))}</div></div>')
-    return f"""<section class="card" id="move"><p class="card-title">오늘 변동</p>
-      <p class="card-sub">점선(±{pct:g}%)을 넘으면 알림</p>
-      <div class="move">{rows}</div>
-</section>"""
 
 
 def _report_card(x: dict) -> str:
@@ -570,8 +536,7 @@ def _live_tiles(macro: dict | None) -> str:
               f'<span class="chg {cls}">오늘 {escape(livemarket.fmt(it, "day"))}</span>'
               f'<span class="small">1시간 {escape(livemarket.fmt(it, "hour"))} · {when}</span>'
               f'<span class="small">{escape(it["desc"])}</span></div>')
-    return (f'<div class="tiles live-tiles">{t}</div>'
-            f'<div class="note">엔/달러가 1시간에 {livemarket.MOVE_PCT:g}% 넘게 움직이면 알림으로 알려요</div>')
+    return f'<div class="tiles live-tiles">{t}</div>'
 
 
 def _world_card(plan: dict, upd: str, macro: dict | None = None) -> str:
@@ -630,7 +595,7 @@ def _tools(x: dict | None) -> str:
     if not x:
         return ""
     return ('<h2 class="section-h" id="tools">생활 도구</h2><div class="tools">'
-            + _alerts_card(x) + _app_card(x) + _move_card(x)
+            + _app_card(x)
             + _leftover_card(x) + _report_card(x) + "</div>")
 
 
@@ -769,7 +734,7 @@ APP_JS = """<script>
   }
   // 폰: 아래 탭을 누르면 그 탭의 카드만 보임 (PC는 전체 표시)
   var tabs = document.querySelectorAll(".tabbar a");
-  var MAP = {curpick:"plan", plan:"plan", leftover:"plan", autorec:"plan", record:"plan", history:"plan", logout:"plan", world:"world", move:"world",
+  var MAP = {curpick:"plan", plan:"plan", leftover:"plan", autorec:"plan", record:"plan", history:"plan", logout:"plan", world:"world",
              calc:"plan", alerts:"alerts", appnoti:"alerts", act:"plan", report:"report"};
   var mq = matchMedia("(max-width: 640px)"), cur = "plan";
   Object.keys(MAP).forEach(function(id){ var el = document.getElementById(id); if (el) el.setAttribute("data-sec", MAP[id]); });
@@ -834,36 +799,44 @@ def _head(title: str) -> str:
             f"<style>{CSS}</style></head><body><div class=band></div><main>")
 
 
-def toss_page(cur: str, foreign: str, krw: str) -> str:
-    """토스 앱을 열고, 권장 금액을 크게 보여주며 복사 버튼 제공. 값은 링크에 담긴 것만 사용."""
+def toss_page(cur: str, foreign: str, krw: str, target: str = "") -> str:
+    """토스 앱을 열고, 자동 환전에 넣을 목표 환율·금액을 크게 보여주며 복사 버튼 제공. 값은 링크에 담긴 것만 사용."""
     cur = cur if cur in ("USD", "JPY") else ""
     try:
         f = float(foreign)
         k = int(float(krw))
     except ValueError:
         f, k = 0.0, 0
+    try:
+        t = float(target) if cur else 0.0
+    except ValueError:
+        t = 0.0
     name = {"USD": "달러", "JPY": "엔화"}.get(cur, "외화")
     amt = (f"{f:,.2f} USD" if cur == "USD" else f"{f:,.0f}엔") if f else ""
     body = (f'<div class="tp"><div class="tp-cap">환전 도우미</div>'
-            f'<div class="tp-h">토스에서<br>{name}를 환전할 차례예요</div>')
+            f'<div class="tp-h">토스에서<br>{name} 자동 환전을 걸어 둘 차례예요</div>')
+    if t > 0:
+        tv = f"{t * (100 if cur == 'JPY' else 1):.2f}".rstrip("0").rstrip(".")
+        body += (f'<div class="tp-card"><div class="tp-lbl">목표 환율 ({"100엔" if cur == "JPY" else "1달러"} 기준)</div>'
+                 f'<div class="tp-amt">{escape(_short_rate(cur, t))} <span class="tp-sub">이하</span></div>'
+                 f'<button class="tp-copy" data-v="{escape(tv)}">환율 복사</button></div>')
     if k:
-        body += (f'<div class="tp-card"><div class="tp-lbl">권장 환전 금액</div>'
+        body += (f'<div class="tp-card"><div class="tp-lbl">환전 금액</div>'
                  f'<div class="tp-amt">{k:,}원</div><div class="tp-sub">≈ {escape(amt)}</div>'
-                 f'<button class="tp-copy" id="copy" data-v="{k}">금액 복사</button></div>')
-    body += ('<ol class="tp-steps"><li>토스에서 외화통장을 열어요</li><li>환전을 누르고 금액을 붙여넣어요</li>'
-             '<li>환전 후 알림의 [환전했어요]를 누르거나 채팅에 캡처를 올려 기록해요</li></ol></div>'
+                 f'<button class="tp-copy" data-v="{k}">금액 복사</button></div>')
+    body += ('<ol class="tp-steps"><li><span>토스 외화통장에서 <b>원하는 환율에 환전하기</b>를 열어요</span></li>'
+             '<li><span>목표 환율과 금액을 붙여넣고, 기간은 이번 주 일요일까지로 해요</span></li>'
+             '<li><span>환전되면 완료 화면 캡처를 채팅에 올려 기록해요</span></li></ol></div>'
              '<div class="tp-bottom"><a class="tp-go" id="open" href="supertoss://">토스 앱 열기</a>'
              '<div class="tp-alt">앱이 안 열리면 <a href="https://toss.im">toss.im</a></div></div>')
     js = """<script>(function(){
   var a = document.getElementById("open");
   if (/android/i.test(navigator.userAgent)) a.href = "intent://#Intent;scheme=supertoss;package=viva.republica.toss;end";
-  var c = document.getElementById("copy");
-  if (c) c.onclick = function(){
+  document.querySelectorAll(".tp-copy").forEach(function(c){ c.onclick = function(){
     var v = c.getAttribute("data-v");
     (navigator.clipboard ? navigator.clipboard.writeText(v) : Promise.reject()).then(function(){ c.textContent = "복사했어요"; },
-      function(){ prompt("금액을 길게 눌러 복사하세요", v); });
-  };
-  setTimeout(function(){ location.href = a.href; }, 400);  // 바로 열기 시도 (막히면 버튼을 누르면 돼요)
+      function(){ prompt("길게 눌러 복사하세요", v); });
+  }; });
 })();</script>"""
     return _head("토스 열기") + body + js + "</main></body></html>"
 
@@ -899,8 +872,7 @@ def render(plan: dict | None, cfg, error: str | None, msg: str, ext: dict | None
            'function p(){var d=r.dataset.theme==="dark";b.innerHTML=d?S:M;b.setAttribute("aria-label",d?"라이트 모드":"다크 모드");}p();'
            'b.onclick=function(){r.dataset.theme=r.dataset.theme==="dark"?"light":"dark";'
            'try{localStorage.setItem("fx-theme2",r.dataset.theme);}catch(e){}p();};})();</script>'
-           '<nav class="modes"><div class="pills"><a href="/">실시간 환율</a>'
-           '<a class="on" href="/plan" aria-current="page">환전 계획</a></div></nav>')
+           '')
     top += '<nav class="jump">' + "".join(f'<a href="#{k}">{v}</a>' for k, v in JUMP) + "</nav>" + install
     if msg:
         top += f'<div class="msg">{escape(msg)}</div>'

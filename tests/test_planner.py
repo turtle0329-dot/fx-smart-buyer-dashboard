@@ -2,7 +2,7 @@ import datetime as dt
 
 import pytest
 
-from fxbuyer import ledger, planner
+from fxbuyer import strategy, ledger, planner
 from fxbuyer.analyst import Outlook
 from fxbuyer.config import Config, Goal
 
@@ -52,14 +52,21 @@ def test_recording_reduces_this_weeks_amount():
     assert after["spent_krw"] == 68_000
 
 
-def test_buy_prompt_has_record_button():
+def test_toss_setup_text_and_target():
     plan = build({"USD": 1301, "JPY": 8.01})
-    prompts = planner.buy_prompts(plan, "USD", 1301.0, "USD 오늘 최저가 갱신")
-    assert len(prompts) == 1
-    text, data = prompts[0]
-    assert "권장" in text and data.startswith("buy:0:") and len(data) <= 64
-    assert planner.buy_prompts(plan, "EUR", 1.0, "x") == []
+    for g in plan["goals"]:
+        assert 0 < g["target_rate"] <= g["rate"]
+    text = planner.toss_setup_text(plan)
+    assert "원하는 환율에 환전하기" in text and "이하" in text
+    assert planner.toss_setup_text({"goals": []}) is None
 
+
+def test_toss_target_depth():
+    closes = [1400 * (1 + 0.004 * ((-1) ** i)) for i in range(70)]
+    cheap = strategy.toss_target(closes, 1400, 0.5)
+    dear = strategy.toss_target(closes, 1400, -0.5)
+    assert dear < cheap < 1400
+    assert strategy.toss_target(closes, 1400, -0.5, days_left=5) == 1400
 
 def test_bought_command_and_jpy_per_100():
     assert "기록 완료" in planner.parse_bought(cfg(), "/bought JPY 30000 921.5")

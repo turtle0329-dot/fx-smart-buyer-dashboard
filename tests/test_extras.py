@@ -6,23 +6,6 @@ from fxbuyer.ledger import Purchase
 NOW = {"USD": 1400.0, "JPY": 9.2}
 
 
-def test_alert_add_direction_and_fire_once():
-    reply, alerts = extras.handle_alert_cmd("/alert JPY 900", [], NOW)
-    assert "설정 완료" in reply and alerts == [{"cur": "JPY", "op": "<=", "rate": 9.0}]
-    _, alerts = extras.handle_alert_cmd("/alert USD 1450", alerts, NOW)
-    assert alerts[1]["op"] == ">="
-    fired, rest = extras.check_alerts(alerts, {"USD": 1410.0, "JPY": 8.99})
-    assert len(fired) == 1 and "JPY" in fired[0] and rest == alerts[1:]
-    reply, rest = extras.handle_alert_cmd("/alert del 1", rest, NOW)
-    assert rest == [] and "삭제" in reply
-
-
-def test_alert_bad_input():
-    for t in ("/alert EUR 1", "/alert JPY abc", "/alert del 5"):
-        _, alerts = extras.handle_alert_cmd(t, [], NOW)
-        assert alerts == []
-
-
 def test_parse_amount():
     assert extras.parse_amount("3500엔") == ("JPY", 3500)
     assert extras.parse_amount("¥3,500") == ("JPY", 3500)
@@ -51,19 +34,6 @@ def test_monthly_report_savings():
     assert extras.prev_month(dt.date(2027, 1, 1)) == "2026-12"
 
 
-def test_move_alert_levels():
-    assert extras.move_level(1414, 1400, 1.0) == 1
-    assert extras.move_level(1371, 1400, 1.0) == -2
-    assert extras.move_level(1405, 1400, 1.0) == 0
-    seen = {}
-    assert extras.should_alert_move(seen, "d1", "USD", 1)
-    assert not extras.should_alert_move(seen, "d1", "USD", 1)
-    assert extras.should_alert_move(seen, "d1", "USD", 2)
-    assert extras.should_alert_move(seen, "d1", "USD", -1)
-    assert extras.should_alert_move(seen, "d2", "USD", 1)
-    assert "급락" in extras.move_text("USD", 1371, 1400, {"summary": "연준", "drivers": ["금리"]})
-
-
 def test_leftover():
     assert "보관 추천" in extras.leftover_advice(30000, 9.0, 8.8, 0.5, "일본여행2")
     assert "되팔기 좋은 때" in extras.leftover_advice(30000, 9.5, 8.8, 0.9, None)
@@ -77,7 +47,6 @@ def test_leftover():
 def test_korean_aliases():
     assert extras.normalize_command("뉴스") == "/news"
     assert extras.normalize_command(" News ") == "/news"
-    assert extras.normalize_command("알림 JPY 900") == "/alert JPY 900"
     assert extras.normalize_command("/plan") == "/plan"
     assert extras.normalize_command("3500엔") == "3500엔"
     assert extras.normalize_command("안녕") == "안녕"
@@ -191,7 +160,6 @@ def test_pushtest_alias():
     from fxbuyer import extras
     assert extras.normalize_command("알림테스트") == "/pushtest"
     assert extras.normalize_command("알림 테스트") == "/pushtest"
-    assert extras.normalize_command("알림 JPY 900") == "/alert JPY 900"
 
 
 def test_market_quiet():

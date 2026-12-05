@@ -18,18 +18,6 @@ def test_parse_day_and_hour():
     assert M.parse({"meta": {}, "timestamp": [], "indicators": {"quote": [{"close": []}]}}, "pct") is None
 
 
-def test_move_alert_once_per_direction():
-    it = {"last": 151.0, "ts": 1000, "hour": 0.6}
-    seen = {}
-    m = M.move_alert(seen, it, 1100)
-    assert m and "엔화 약세" in m and "+0.60%" in m
-    assert M.move_alert(seen, it, 1200) is None                      # 2시간 안 같은 방향은 한 번만
-    assert "엔화 강세" in M.move_alert(seen, dict(it, hour=-0.7), 1300)  # 반대 방향은 바로
-    assert M.move_alert({}, dict(it, hour=0.3), 1100) is None         # 기준 미만
-    assert M.move_alert({}, it, 1000 + M.STALE_SEC + 1) is None       # 주말·휴장 (오래된 값)
-    assert M.move_alert({}, None, 0) is None
-
-
 def test_world_card_live_tiles():
     from server import plan_page
     macro = {"items": {"USDJPY": {"name": "엔/달러", "kind": "pct", "cur": "JPY", "desc": "오르면 엔화 약세",
