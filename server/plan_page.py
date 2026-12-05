@@ -250,7 +250,7 @@ main .theme, body.tabbed .theme { position:static; width:40px; height:40px; padd
          background:var(--accent-soft); color:var(--accent); }
 .tx-ic.JPY { background:rgba(0,180,140,.13); color:#00a37a; }
 :root[data-theme="dark"] .tx-ic.JPY { background:#173029; color:#2fcf9f; }
-.tx-ic.sale { background:rgba(240,68,82,.12); color:var(--up); }
+.tx-ic.sale, :root[data-theme="dark"] .tx-ic.sale { background:rgba(240,68,82,.13); color:var(--up); }
 .tx-l, .tx-r { display:flex; flex-direction:column; }
 .tx-l { flex:1; min-width:0; gap:3px; }
 .tx-l b { font-size:16px; font-weight:700; letter-spacing:-.2px; }
@@ -967,8 +967,11 @@ def render(plan: dict | None, cfg, error: str | None, msg: str, ext: dict | None
                 f'<div class="tx-l"><b>{amt} {"판매" if kind == "sale" else "구매"}</b><span class="small">{escape(sub)}</span></div>'
                 f'<div class="tx-r">{right}</div></div>')
 
-    rows = [(p["date"], 0, "buy", p) for p in plan["purchases"]] + [(x["date"], 1, "sale", x) for x in plan.get("sales", [])]
-    rows.sort(key=lambda r: (r[0], r[1]), reverse=True)  # 최신순, 같은 날은 판매가 위
+    # 최신순: 날짜 → 같은 날은 판매가 위 → 같은 날 같은 종류는 나중에 적은 기록이 위 (파일에 적힌 순서)
+    rows = [(p["date"], 0, i, "buy", p) for i, p in enumerate(plan["purchases"])] + \
+           [(x["date"], 1, i, "sale", x) for i, x in enumerate(plan.get("sales", []))]
+    rows.sort(key=lambda r: (r[0], r[1], r[2]), reverse=True)
+    rows = [(r[0], r[1], r[3], r[4]) for r in rows]
     SHOW = 4
     card, sheet, foot = "", "", ""
     for c in ("USD", "JPY"):
