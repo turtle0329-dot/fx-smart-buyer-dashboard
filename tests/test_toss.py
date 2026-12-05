@@ -4,12 +4,12 @@ from server import live_server, plan_page
 
 def test_toss_page_values_and_escaping():
     html = plan_page.toss_page("JPY", "30000", "268500", "8.9512")
-    assert "268,500원" in html and "30,000엔" in html and 'data-v="268500"' in html
-    assert "원하는 환율에 환전하기" in html and 'data-v="895.12"' in html
+    assert "268,500원" in html and "30,000엔" in html
+    assert "원하는 환율에 환전하기" in html and "895.1원" in html and "tp-copy" not in html
     assert "supertoss://" in html and "viva.republica.toss" in html
     bad = plan_page.toss_page("<script>", "x", "<b>")
     assert "<script>" not in bad.split("<body>")[1].split("<script>(function")[0]
-    assert 'class="tp-copy"' not in bad  # 값이 이상하면 복사 버튼 없이 열기 버튼만
+    assert 'class="tp-card"' not in bad  # 값이 이상하면 숫자 없이 열기 버튼만
 
 
 def test_send_button_adds_link_row(monkeypatch):

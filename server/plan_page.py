@@ -131,14 +131,15 @@ main { position:relative; }
 .tp { max-width:420px; margin:0 auto; padding:28px 4px calc(110px + env(safe-area-inset-bottom)); }
 .tp-cap { color:var(--muted); font-size:14px; font-weight:600; }
 .tp-h { font-size:24px; font-weight:800; letter-spacing:-.6px; margin:6px 0 26px; line-height:1.35; }
-.tp-card { background:var(--card); border-radius:22px; padding:22px 20px; }
-.tp-card + .tp-card { margin-top:12px; }
-.tp-lbl { color:var(--muted); font-size:14px; }
-.tp-amt { font-size:38px; font-weight:800; letter-spacing:-1.2px; font-variant-numeric:tabular-nums; margin:4px 0 2px; }
-.tp-sub { color:var(--muted); font-size:15px; }
-.tp-copy { margin-top:16px; background:var(--bg); color:var(--text); border-radius:12px; padding:10px 14px; font-size:14px; font-weight:700; }
+.tp-card { background:var(--card); border-radius:22px; padding:6px 20px; }
+.tp-row { display:flex; justify-content:space-between; align-items:baseline; gap:12px; padding:16px 0; font-size:15px; }
+.tp-row + .tp-row { border-top:1px solid var(--line); }
+.tp-row > span { color:var(--muted); flex:none; }
+.tp-row b { font-size:20px; font-weight:800; letter-spacing:-.4px; font-variant-numeric:tabular-nums; text-align:right; }
+.tp-row b small { font-size:14px; font-weight:600; color:var(--muted); }
+.tp-row .tp-fx { display:block; margin-top:2px; }
 .tp-steps { list-style:none; padding:0; margin:22px 0 0; counter-reset:s; }
-.tp-steps li { counter-increment:s; display:flex; gap:12px; align-items:flex-start; padding:9px 0; font-size:15px; color:var(--text); }
+.tp-steps li { word-break:keep-all; counter-increment:s; display:flex; gap:12px; align-items:flex-start; padding:9px 0; font-size:15px; color:var(--text); }
 .tp-steps li::before { content:counter(s); flex:none; width:24px; height:24px; border-radius:50%; background:rgba(49,130,246,.14);
                        color:#3182f6; font-size:13px; font-weight:800; display:grid; place-items:center; }
 .tp-bottom { position:fixed; left:0; right:0; bottom:0; padding:12px 16px calc(14px + env(safe-area-inset-bottom));
@@ -931,7 +932,7 @@ def _head(title: str) -> str:
 
 
 def toss_page(cur: str, foreign: str, krw: str, target: str = "") -> str:
-    """토스 앱을 열고, 자동 환전에 넣을 목표 환율·금액을 크게 보여주며 복사 버튼 제공. 값은 링크에 담긴 것만 사용."""
+    """토스 앱을 열고, 자동 환전에 넣을 목표 환율·금액을 보여줌 (토스는 붙여넣기가 안 돼서 보고 입력). 값은 링크에 담긴 것만 사용."""
     cur = cur if cur in ("USD", "JPY") else ""
     try:
         f = float(foreign)
@@ -946,28 +947,24 @@ def toss_page(cur: str, foreign: str, krw: str, target: str = "") -> str:
     amt = (f"{f:,.2f} USD" if cur == "USD" else f"{f:,.0f}엔") if f else ""
     body = (f'<div class="tp"><div class="tp-cap">환전 도우미</div>'
             f'<div class="tp-h">토스에서<br>{name} 자동 환전을 걸어 둘 차례예요</div>')
+    rows = ""
     if t > 0:
-        tv = f"{t * (100 if cur == 'JPY' else 1):.2f}".rstrip("0").rstrip(".")
-        body += (f'<div class="tp-card"><div class="tp-lbl">목표 환율 ({"100엔" if cur == "JPY" else "1달러"} 기준)</div>'
-                 f'<div class="tp-amt">{escape(_short_rate(cur, t))} <span class="tp-sub">이하</span></div>'
-                 f'<button class="tp-copy" data-v="{escape(tv)}">환율 복사</button></div>')
+        rows += (f'<div class="tp-row"><span>목표 환율{" (100엔)" if cur == "JPY" else ""}</span>'
+                 f'<b>{escape(_short_rate(cur, t))} <small>이하</small></b></div>')
     if k:
-        body += (f'<div class="tp-card"><div class="tp-lbl">환전 금액</div>'
-                 f'<div class="tp-amt">{k:,}원</div><div class="tp-sub">≈ {escape(amt)}</div>'
-                 f'<button class="tp-copy" data-v="{k}">금액 복사</button></div>')
-    body += ('<ol class="tp-steps"><li><span>토스 외화통장에서 <b>원하는 환율에 환전하기</b>를 열어요</span></li>'
-             '<li><span>목표 환율과 금액을 붙여넣고, 기간은 이번 주 일요일까지로 해요</span></li>'
-             '<li><span>환전되면 완료 화면 캡처를 채팅에 올려 기록해요</span></li></ol></div>'
+        rows += (f'<div class="tp-row"><span>환전 금액</span><b>{k:,}원'
+                 + (f'<small class="tp-fx">≈ {escape(amt)}</small>' if amt else "") + '</b></div>')
+    if rows:
+        rows += '<div class="tp-row"><span>기간</span><b>이번 주 일요일까지</b></div>'
+        body += f'<div class="tp-card">{rows}</div>'
+    body += ('<ol class="tp-steps"><li><span>외화통장에서 <b>원하는 환율에 환전하기</b>를 눌러요</span></li>'
+             '<li><span>위 환율과 금액을 그대로 입력해요</span></li>'
+             '<li><span>환전되면 완료 화면을 캡처해서 채팅에 올려요</span></li></ol></div>'
              '<div class="tp-bottom"><a class="tp-go" id="open" href="supertoss://">토스 앱 열기</a>'
              '<div class="tp-alt">앱이 안 열리면 <a href="https://toss.im">toss.im</a></div></div>')
     js = """<script>(function(){
   var a = document.getElementById("open");
   if (/android/i.test(navigator.userAgent)) a.href = "intent://#Intent;scheme=supertoss;package=viva.republica.toss;end";
-  document.querySelectorAll(".tp-copy").forEach(function(c){ c.onclick = function(){
-    var v = c.getAttribute("data-v");
-    (navigator.clipboard ? navigator.clipboard.writeText(v) : Promise.reject()).then(function(){ c.textContent = "복사했어요"; },
-      function(){ prompt("길게 눌러 복사하세요", v); });
-  }; });
 })();</script>"""
     return _head("토스 열기") + body + js + "</main></body></html>"
 
