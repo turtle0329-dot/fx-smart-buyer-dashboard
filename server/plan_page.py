@@ -404,7 +404,7 @@ CUR_KO = {"USD": "달러", "JPY": "엔"}
 def _assist_fab(x: dict | None = None) -> str:
     """오른쪽 아래 작은 대화 버튼 → 눌러서 여는 채팅 (텔레그램에서 하던 기록·캡처·계산·명령)."""
     chips = "".join(f'<button type="button" data-say="{c}">{c}</button>'
-                    for c in ("토스", "수익", "일정", "뉴스", "금리", "리포트", "도움말"))
+                    for c in ("토스", "뉴스", "금리", "리포트", "도움말"))
     rates = json.dumps({"rates": (x or {}).get("current") or {}, "avg": (x or {}).get("avg") or {}}).replace("</", "<\\/")
     return f"""<script>window.FXR={rates};</script><button type="button" class="fab" id="fab" aria-label="채팅 열기" aria-expanded="false" aria-controls="assist">
       <span class="fab-chat">{ICON["chat"]}</span><span class="fab-x">{ICON["close"]}</span></button>
