@@ -162,7 +162,7 @@ def monthly_report(purchases: list[Purchase], daily: dict[str, list[tuple[dt.dat
     lines = [head]
     for it in st["items"]:
         cur = it["cur"]
-        lines += ["", f"■ {cur}: {it['count']}번, {it['krw']:,.0f}원 → {_foreign(cur, it['foreign'])}",
+        lines += ["", f"[{cur}] {it['count']}번, {it['krw']:,.0f}원 → {_foreign(cur, it['foreign'])}",
                   f"  내 평균 {fmt(cur, it['avg'])}"]
         if it["first"] is not None:
             lines.append(f"  매달 1일에 샀다면 {fmt(cur, it['first'])} → {won(it['save_first'])}")
@@ -206,13 +206,13 @@ def leftover_advice(amount: float, rate: float, avg_rate: float | None, percenti
         lines.append(f"  살 때 평균 {fmt('JPY', avg_rate)} 대비 {'+' if diff >= 0 else ''}{diff:,.0f}원")
     lines.append(f"  최근 120일 중 {_pos(percentile)} 위치 (비쌀수록 되팔기 유리)")
     if next_trip:
-        lines.append(f"→ 보관 추천: 다음 여행({next_trip})에 그대로 쓰면 환전을 두 번 안 해도 됩니다.")
+        lines.append(f"보관 추천. 다음 여행({next_trip})에 쓰면 환전을 두 번 안 해도 돼요.")
     elif percentile >= SELL_PERCENTILE:
-        lines.append("→ 되팔기 좋은 때: 엔화가 비싼 편이라 지금 토스에서 원화로 바꾸는 게 유리합니다.")
+        lines.append("되팔기 좋은 때. 엔화가 비싼 편이라 지금 원화로 바꾸는 게 유리해요.")
     elif percentile <= 0.3:
-        lines.append("→ 보관 추천: 엔화가 싼 편이라 지금 팔면 손해예요. 비싸지면 알려드릴게요.")
+        lines.append("보관 추천. 엔화가 싼 편이라 지금 팔면 손해예요. 비싸지면 알림이 와요.")
     else:
-        lines.append("→ 보통 수준: 급하지 않으면 보관하세요. 되팔기 좋은 때가 오면 알려드릴게요.")
+        lines.append("보통 수준. 급하지 않으면 보관하세요. 되팔기 좋을 때 알림이 와요.")
     return "\n".join(lines)
 
 
@@ -385,4 +385,4 @@ def handle_profit_cmd(text: str, st: dict) -> str | None:
         return "0.5 ~ 30 사이로 적어 주세요. 예) 수익 5"
     st["profit_pct"] = v
     st.pop("profit_seen", None)
-    return f"평균가보다 {v:g}% 오르면 알려드릴게요. 이후 1%p 더 오를 때마다 다시 알려요."
+    return f"평균가보다 {v:g}% 오르면 알림이 와요. 그 뒤로 1%p 오를 때마다 다시 와요."

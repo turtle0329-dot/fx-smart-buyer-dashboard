@@ -100,7 +100,7 @@ def rate_text(snap: dict[str, dict]) -> str:
     if us and kr:
         gap = us["rate"] - kr["rate"]
         lines.append(f"한·미 금리 차 {abs(gap):.2f}%p ({'미국' if gap > 0 else '한국'}이 높음)" if gap else "한·미 금리 같음")
-    lines.append("새 결정이 나오면 (동결 포함) 바로 알려드려요.")
+    lines.append("새 결정(동결 포함)이 나오면 알림이 와요.")
     return "\n".join(lines)
 
 

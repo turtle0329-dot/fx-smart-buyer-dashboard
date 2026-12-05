@@ -24,4 +24,4 @@ def test_world_card_live_tiles():
                                   "last": 151.23, "ts": 1_765_000_000, "day": 0.41, "hour": -0.1, "spark": [150, 151, 151.2]}}}
     h = plan_page._live_tiles(macro)
     assert "151.23" in h and "오늘 +0.41%" in h and "1시간 -0.10%" in h and "<polyline" in h and 'data-cur="JPY"' in h
-    assert "받는 중" in plan_page._live_tiles(None)
+    assert "불러오는 중" in plan_page._live_tiles(None)

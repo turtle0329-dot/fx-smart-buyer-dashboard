@@ -240,7 +240,7 @@ def daily_extras(plan: dict, now: dt.datetime) -> None:
             dl = dt.date.fromisoformat(g["deadline"])
             if dl < today <= dl + dt.timedelta(days=5) and now.hour >= 10:
                 msgs.append(f"✈️ [{g['goal']}] 여행 잘 다녀오셨나요?\n"
-                            "남은 엔화가 있으면 /leftover 30000 처럼 보내주세요. 보관/되팔기를 알려드릴게요.")
+                            "남은 엔화가 있으면 '남은엔화 30000'처럼 보내 주세요.")
                 asked.append(g["goal"])
         # 금리 결정 전날 18시: 내일 발표 예고 (이벤트마다 한 번)
         done = st.setdefault("event_alerted", [])
@@ -250,7 +250,7 @@ def daily_extras(plan: dict, now: dt.datetime) -> None:
                 curs = "·".join({"USD": "달러", "JPY": "엔화"}[c] for c in e["currencies"])
                 msgs.append(f"📅 내일({e['date']}) {e['name']} 발표 예정 {('— ' + e['note']) if e['note'] else ''}\n"
                             f"발표 전후로 {curs} 환율이 크게 움직일 수 있어요.\n"
-                            "→ 오늘·내일은 한 번에 몰아서 사지 말고 나눠서 환전하세요.")
+                            "오늘·내일은 몰아서 사지 말고 나눠서 환전하세요.")
                 done.append(key)
         del done[:-30]
         t = plan["techs"].get("JPY")
@@ -419,7 +419,7 @@ def record_text(text: str, source: str, out=_tg) -> str:
             r.update(kind="buy", krw=round(r["foreign"] * rate), rate=rate, estimated=True)
     if r["kind"] != "buy":
         out(f"{SRC[source]}에서 금액을 못 읽었어요.\n「{text[:200]}」\n"
-                      "직접 기록: '30000엔 샀어' 처럼 보내주세요 (이 문구를 Claude에게 보내주시면 읽게 고칠게요)")
+                      "직접 기록하려면 '30000엔 샀어'처럼 보내 주세요.")
         return "unknown"
     cfg = _cfg()
     if not cfg:
@@ -706,7 +706,7 @@ def handle_text(raw: str, out=_tg, brief: bool = False) -> None:
     elif not text.startswith("/"):
         amt = extras.parse_amount(text)
         out(extras.calc_text(*amt, _current(), _avg_rates()) if amt else
-            "금액을 '3500엔', '$25', '5만원' 처럼 보내면 환산해 드려요.\n"
+            "'3500엔', '$25', '5만원'처럼 보내면 환율로 계산해요.\n"
             "명령: 뉴스 · 금리 · 계획 · 토스 · 리포트 · 수익 · 도움말 (앞에 / 없이 보내도 돼요)\n"
             "기록: '30000엔 샀어' · '30000엔 팔았어'")
 
@@ -1110,7 +1110,7 @@ class Handler(BaseHTTPRequestHandler):
             webpush.remove_sub(str(body.get("endpoint", "")))
             return self._json({"ok": True})
         if path == "/plan/push/test":
-            ok = webpush.send(webpush.message("알림 테스트\n이 기기에서 환전 알림을 받을 수 있어요.", tag="pushtest"))
+            ok = webpush.send(webpush.message("알림 테스트\n이 기기로 알림이 잘 와요.", tag="pushtest"))
             return self._json({"ok": ok > 0, "sent": ok, "devices": len(webpush.load_subs()),
                                "error": webpush.LAST_ERROR["text"]})
         self._json({"error": "not found"}, 404)

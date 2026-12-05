@@ -82,7 +82,7 @@ def auto_text(plan: dict) -> str:
         lines.append("📌 지금 환율: " + ", ".join(pos))
     soon = [e for e in w.get("events") or [] if e["days"] <= 2]
     if soon:
-        lines.append(f"📅 {freeview.dday(soon[0]['days'])} {soon[0]['name']} → 발표 전후엔 나눠서 환전하세요")
+        lines.append(f"📅 {freeview.dday(soon[0]['days'])} {soon[0]['name']}, 발표 전후엔 나눠서 환전하세요")
     return "\n".join(lines)
 
 

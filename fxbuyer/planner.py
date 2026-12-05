@@ -252,7 +252,7 @@ def news_text(plan: dict) -> str:
     for c in ("USD", "JPY"):
         h = w["headlines"].get(c, {})
         o = plan["outlooks"].get(c, {})
-        lines += ["", f"■ {c}: {o.get('summary', '')}",
+        lines += ["", f"[{c}] {o.get('summary', '')}",
                   f"  키워드 강세 {h.get('up', 0)} · 약세 {h.get('down', 0)}"]
         lines += [f"  · {i['title'][:80]}" for i in h.get("items", [])[:4]]
     return "\n".join(lines)
@@ -291,7 +291,7 @@ def schedule_text(events: list[dict], today: dt.date, goals: list | None = None,
         return f"📅 {days}일 안에 예정된 금리 결정이 없어요."
     out = ["📅 다가오는 일정"] + [r[1] for r in rows[:7]]
     if any(not r[1].startswith("✈️") for r in rows):
-        out.append("금리 결정 전날 18시에 알림으로 알려요. 발표 전후엔 나눠서 환전하세요.")
+        out.append("발표 전날 18시에 알림이 와요. 발표 전후엔 나눠서 환전하세요.")
     return "\n".join(out)
 
 

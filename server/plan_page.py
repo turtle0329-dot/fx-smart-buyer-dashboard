@@ -7,7 +7,6 @@ import re
 from html import escape
 
 from fxbuyer import extras, freeview, livemarket, market
-from fxbuyer.rates import fmt
 
 KST = dt.timezone(dt.timedelta(hours=9))
 
@@ -378,7 +377,7 @@ def _goal_card(g: dict) -> str:
                 f'<a class="toss-btn block" href="/go/toss?{q}">토스에서 설정</a></div>')
     elif g["buy_krw"] is not None:
         hero = ('<div class="hero done"><div class="hero-rate" style="font-size:20px">이번 주 몫은 다 샀어요</div>'
-                f'<div class="small">지금 {escape(fmt(cur, g["rate"]))} · 토스 자동 환전이 걸려 있으면 꺼 두세요</div></div>')
+                f'<div class="small">지금 {escape(_short_rate(cur, g["rate"]))} · 토스 자동 환전은 꺼 두세요</div></div>')
     else:
         hero = '<div class="hero done"><div class="small">목표 금액이 없어요</div></div>'
     # 2) 숫자 3칸: 지금까지 · 원금 사용 · 지금 팔면
@@ -395,7 +394,7 @@ def _goal_card(g: dict) -> str:
                  f'<span class="small">{escape(sub)}</span></div>' for k, v, sub, c in stats[:3])
     kind = (f'월 {g["monthly_krw"] // 10000:,.0f}만원' if g["type"] == "invest" and g.get("monthly_krw")
             else f'출발 {g.get("deadline") or "미정"}')
-    why = f'최근 120일 중 하위 {g["percentile"] * 100:.0f}% 가격 (낮을수록 쌈)'
+    why = f'최근 120일 중 하위 {g["percentile"] * 100:.0f}%'
     return f"""<section class="card" data-cur="{escape(cur)}">
       <p class="card-title">{escape(g["goal"])} <span class="pill {escape(g["level"])}">{escape(_strip_emoji(g["label"]))}</span>
         <span class="card-sub" style="float:right;margin:4px 0 0">{escape(kind)}</span></p>
@@ -419,7 +418,7 @@ def _assist_fab(x: dict | None = None) -> str:
       <span class="fab-chat">{ICON["chat"]}</span><span class="fab-x">{ICON["close"]}</span></button>
     <section class="assist" id="assist" role="dialog" aria-label="채팅" hidden>
       <div class="assist-h"><b>채팅</b></div>
-      <div class="chat" id="chat" aria-live="polite"><div class="chat-tip">100엔 → 환율 계산 · 30000엔 샀어 → 기록<br>토스 완료 화면은 카메라로 올려요</div></div>
+      <div class="chat" id="chat" aria-live="polite"><div class="chat-tip">3500엔 · 3만엔 샀어 · 토스 캡처</div></div>
       <div class="chips">{chips}</div>
       <div class="calc-hint" id="calc-hint" hidden></div>
       <form class="say" id="say-f"><label class="cam" aria-label="캡처 올리기">{ICON["camera"]}<input type="file" accept="image/*" id="cap" hidden></label>
@@ -430,10 +429,10 @@ def _assist_fab(x: dict | None = None) -> str:
 
 def _app_card(x: dict) -> str:
     n = x.get("push_devices", 0)
-    tg = "텔레그램 연결됨" if x["telegram"] else "텔레그램 꺼짐"
-    off = "" if x.get("push") else '<div class="note">서버에 알림 기능이 아직 없어요. update.sh를 한 번 실행해 주세요.</div>'
+    tg = " · 텔레그램" if x["telegram"] else ""
+    off = "" if x.get("push") else '<div class="note">서버 업데이트가 필요해요</div>'
     return f"""<section class="card" id="appnoti"><p class="card-title">앱 알림 · 백업</p>
-      <p class="card-sub">월요일 토스 자동 환전 설정·기준금리·수익·리포트를 이 폰으로 알려요 · 알림 받는 기기 {n}대 · {tg}</p>
+      <p class="card-sub">기기 {n}대{tg}</p>
       <div class="pushst" id="push-st">확인 중…</div>
       <div class="btns"><button type="button" id="push-on" hidden>이 기기에서 알림 받기</button>
         <button type="button" class="ghost" id="push-test" hidden style="padding:9px 14px;font-size:14px">테스트</button>
@@ -462,28 +461,26 @@ def _report_card(x: dict) -> str:
     if not r["items"]:
         body = '<div class="empty">이 달은 기록이 없어요</div>'
     else:
-        trs = ""
+        lis = ""
         for it in r["items"]:
             c = it["cur"]
-            fx = f'{it["foreign"]:,.2f} USD' if c == "USD" else f'{it["foreign"]:,.0f}엔'
-            cmp1 = escape(extras.won(it["save_first"])) if it["first"] is not None else "-"
-            cmp2 = escape(extras.won(it["save_mean"])) if it["mean"] is not None else "-"
-            trs += (f'<tr><td>{c}</td><td>{it["count"]}번</td><td>{it["krw"]:,.0f}원 → {fx}</td>'
-                    f'<td>{escape(fmt(c, it["avg"]))}</td><td>{cmp1}</td><td>{cmp2}</td></tr>')
+            fx = f'${it["foreign"]:,.2f}' if c == "USD" else f'¥{it["foreign"]:,.0f}'
+            vs = (f'<span class="{"up" if it["save_mean"] >= 0 else "down"}">{escape(extras.won(it["save_mean"]))}</span>'
+                  if it["mean"] is not None else "")
+            lis += (f'<div class="tx" data-cur="{c}"><span class="tx-ic {c}">{"$" if c == "USD" else "¥"}</span>'
+                    f'<div class="tx-l"><b>{fx}</b><span class="small">{it["count"]}번 · 평균 {escape(_short_rate(c, it["avg"]))}</span></div>'
+                    f'<div class="tx-r"><b>{it["krw"]:,.0f}원</b>' + (f'<span class="small">월평균 대비 {vs}</span>' if vs else "") + '</div></div>')
         has = any(it["first"] is not None for it in r["items"])
-        total = (f'<div class="small">1일에 한 번에 샀을 때보다</div><div class="save">{escape(extras.won(r["save_first"]))}</div>'
-                 f'<div class="small" style="margin-bottom:12px">그달 평균 환율 대비 {escape(extras.won(r["save_mean"]))}</div>') if has else ""
-        body = (total + '<div class="scroll"><table><tr><th>통화</th><th>횟수</th><th>환전</th><th>내 평균</th>'
-                f'<th>1일 대비</th><th>월평균 대비</th></tr>{trs}</table></div>')
+        total = (f'<div class="small">1일에 몰아 샀을 때보다</div><div class="save">{escape(extras.won(r["save_first"]))}</div>') if has else ""
+        body = total + lis
     tot = x.get("report_total") or {}
     cum = ""
     if tot.get("months"):
         pct = tot["save_mean"] / tot["krw"] * 100 if tot.get("krw") else 0
-        miss = f' · {len(tot["skipped"])}개월은 자료 없어 빠짐' if tot.get("skipped") else ""
-        cum = (f'<div class="cum"><span class="small">처음부터 누적 ({len(tot["months"])}개월, 월평균 환율 대비)</span>'
-               f'<b>{escape(extras.won(tot["save_mean"]))}</b><span class="small">환전 {tot["krw"]:,.0f}원의 {pct:+.2f}%{miss}</span></div>')
-    return f"""<section class="card wide" id="report"><p class="card-title">월간 리포트</p>
-      <p class="card-sub">나눠 사서 아낀 금액 · 매달 1일 알림으로도 와요</p>
+        miss = ""
+        cum = (f'<div class="cum"><span class="small">지금까지 아낀 돈 ({len(tot["months"])}개월)</span>'
+               f'<b>{escape(extras.won(tot["save_mean"]))}</b><span class="small">{tot["krw"]:,.0f}원 중 {pct:+.2f}%{miss}</span></div>')
+    return f"""<section class="card wide" id="report"><p class="card-title">리포트</p>
       {cum}{sel}<div style="margin-top:12px">{body}</div></section>"""
 
 
@@ -492,11 +489,10 @@ def _leftover_card(x: dict) -> str:
     amt = f'{lo["amount"]:.0f}' if lo.get("amount") else ""
     adv = f'<div class="advice">{escape(x["leftover_advice"])}</div>' if x.get("leftover_advice") else ""
     clear = ('<form method="post" action="/plan/leftover" style="margin-top:8px"><input type="hidden" name="amount" value="0">'
-             '<button class="ghost">다 썼어요 (지우기)</button></form>') if amt else ""
+             '<button class="ghost">다 썼어요</button></form>') if amt else ""
     return f"""<section class="card" id="leftover" data-cur="JPY"><p class="card-title">여행 후 남은 엔화</p>
-      <p class="card-sub">보관할지 되팔지 판단 · 엔화가 비쌀 때 주 1회 알림</p>
-      <form method="post" action="/plan/leftover"><input name="amount" inputmode="numeric" required placeholder="남은 엔화 예: 30000" value="{amt}">
-        <button>판단 받기</button></form>{adv}{clear}</section>"""
+      <form method="post" action="/plan/leftover"><input name="amount" inputmode="numeric" required placeholder="남은 엔화 (예: 30000)" value="{amt}">
+        <button>확인</button></form>{adv}{clear}</section>"""
 
 
 _EMOJI = re.compile("[\U0001F300-\U0001FAFF\u2600-\u27BF\uFE0F]+\\s*")
@@ -516,8 +512,7 @@ def _briefing(plan: dict) -> str:
     b = plan.get("briefing") or {}
     if not b.get("text"):
         return ""
-    src = "Gemini" if b.get("source") == "gemini" else "자동 요약"
-    return (f'<div class="brief"><div class="brief-h">오늘의 브리핑 <span class="small">{src}</span></div>'
+    return (f'<div class="brief"><div class="brief-h">오늘의 브리핑</div>'
             f'<div class="brief-t">{"".join(_brief_line(l) for l in b["text"].splitlines())}</div></div>')
 
 
@@ -534,7 +529,7 @@ def _live_tiles(macro: dict | None) -> str:
     """실시간 해외 지표 (2분마다): 값 · 오늘 변화 · 1시간 변화 · 최근 3시간 흐름."""
     items = (macro or {}).get("items") or {}
     if not items:
-        return '<div class="small">실시간 지표를 받는 중이에요.</div>'
+        return '<div class="small">불러오는 중</div>'
     t = ""
     for it in items.values():
         cls = "up" if (it.get("day") or 0) > 0 else "down"
@@ -550,12 +545,13 @@ def _live_tiles(macro: dict | None) -> str:
 
 def _world_card(plan: dict, upd: str, macro: dict | None = None) -> str:
     """🌏 국제 정세: 종합 판단 · 시장 지표 · 금리 일정 · 헤드라인."""
-    claude = plan.get("news_mode") == "claude"
-    mode = "Claude 뉴스 분석" if claude else "시장 지표·뉴스·금리 일정"
     verdict = ""
     for c, o in plan["outlooks"].items():
         drivers = " · ".join(escape(d) for d in o.get("drivers", []))
-        verdict += (f'<div data-cur="{c}"><b>{c}</b> 점수 {o["score"]:+.2f} · 확신 {o["confidence"]:.0%}<br>{escape(o["summary"])}'
+        v = o["score"] * (0.5 + o["confidence"] / 2)
+        word = ("오를 듯" if v >= 0.3 else "조금 오를 듯" if v >= 0.08 else "보합" if v > -0.08
+                else "조금 내릴 듯" if v > -0.3 else "내릴 듯")
+        verdict += (f'<div data-cur="{c}"><b>{"달러" if c == "USD" else "엔화"} {word}</b><br>{escape(o["summary"])}'
                     + (f'<div class="small">{drivers}</div>' if drivers else "") + "</div>")
     w = plan.get("world") or {}
     tiles = ""
@@ -565,20 +561,19 @@ def _world_card(plan: dict, upd: str, macro: dict | None = None) -> str:
         tiles += (f'<div class="tile" data-cur="{rel}"><span class="small">{escape(it["name"])}</span><b>{it["last"]:,.2f}</b>'
                   f'<span class="{cls}" style="font-weight:700">5일 {escape(market.fmt_change(it))}</span>'
                   f'<span class="small">{escape(it["desc"])}</span></div>')
-    tiles = f'<div class="tiles">{tiles}</div>' if tiles else '<div class="small">시장 지표를 받는 중입니다.</div>'
+    tiles = f'<div class="tiles">{tiles}</div>' if tiles else '<div class="small">불러오는 중</div>'
     evs = w.get("events") or []
     if evs:
         ev = "".join(f'<li data-cur="{" ".join(e["currencies"])}"><span class="dday{" hot" if e["days"] <= 1 else ""}">{freeview.dday(e["days"])}</span>'
                      f'<span>{escape(e["date"])} <b>{escape(e["name"])}</b>'
                      f'{" · " + escape(e["note"]) if e["note"] else ""}</span></li>' for e in evs)
-        ev += "".join(f'<li data-cur="{c}" class="small">2주 안에 {"달러" if c == "USD" else "엔화"} 관련 금리 결정이 없어요.</li>'
+        ev += "".join(f'<li data-cur="{c}" class="small">{"달러" if c == "USD" else "엔화"} 관련 일정 없음</li>'
                       for c in ("USD", "JPY") if not any(c in e["currencies"] for e in evs))
-        ev = f'<ul class="events">{ev}</ul><div class="note">전날 18시에 알림으로 알려요</div>'
+        ev = f'<ul class="events">{ev}</ul>'
     elif w.get("calendar_count"):
-        ev = '<div class="small">2주 안에 예정된 금리 결정이 없어요.</div>'
+        ev = '<div class="small">일정 없음</div>'
     else:
-        ev = ('<div class="small">금리 결정 일정이 아직 입력되지 않았어요 '
-              '(서버의 /var/lib/fx-live/cb_calendar.yaml).</div>')
+        ev = '<div class="small">일정 없음</div>'
     heads = ""
     for c in ("USD", "JPY"):
         h = (w.get("headlines") or {}).get(c) or {}
@@ -587,16 +582,15 @@ def _world_card(plan: dict, upd: str, macro: dict | None = None) -> str:
             t = escape(i["title"])
             lis += (f'<li><a href="{escape(i["link"])}" target="_blank" rel="noopener noreferrer">{t}</a></li>'
                     if i.get("link") else f"<li>{t}</li>")
-        heads += (f'<div data-cur="{c}"><b>{"달러" if c == "USD" else "엔화"}</b> '
-                  f'<span class="small">키워드 강세 {h.get("up", 0)} · 약세 {h.get("down", 0)}</span>'
-                  f'<ul>{lis or "<li class=small>헤드라인 없음</li>"}</ul></div>')
+        heads += (f'<div data-cur="{c}"><b>{"달러" if c == "USD" else "엔화"}</b>'
+                  f'<ul>{lis or "<li class=small>뉴스 없음</li>"}</ul></div>')
     return (f'<section class="card" id="world" style="margin-top:16px;scroll-margin-top:12px">'
             f'<p class="card-title">국제 정세</p>'
-            f'<p class="card-sub">{escape(mode)} · 점수가 +면 외화가 오를 전망 · 판단에 {plan["news_weight"]:.0%} 반영 · {upd}</p>'
+            f'<p class="card-sub">{upd} 기준</p>'
             f'{_briefing(plan)}<div class="verdict">{verdict}</div>'
             f'<p class="sub-h">실시간 지표</p>{_live_tiles(macro)}'
-            f'<p class="sub-h">시장 지표 (5일)</p>{tiles}'
-            f'<p class="sub-h">금리 결정 (2주 안)</p>{ev}'
+            f'<p class="sub-h">5일 흐름</p>{tiles}'
+            f'<p class="sub-h">금리 결정 일정</p>{ev}'
             f'<p class="sub-h">뉴스</p><div class="heads">{heads}</div></section>')
 
 
@@ -947,7 +941,7 @@ def render(plan: dict | None, cfg, error: str | None, msg: str, ext: dict | None
     recs, month, n = "", None, 0
     more = ""
     for d, _, h, c in rows:
-        target = "recs" if n < 8 else "more"
+        target = "recs" if n < 5 else "more"
         piece = ""
         if d[:7] != month:
             month = d[:7]
@@ -960,11 +954,11 @@ def render(plan: dict | None, cfg, error: str | None, msg: str, ext: dict | None
             more += piece
         n += 1
     if more:
-        recs += f'<details class="tx-more"><summary>전체 보기 ({len(rows)}건)</summary>{more}</details>'
+        recs += f'<details class="tx-more"><summary>더보기 ({len(rows) - 5}건)</summary>{more}</details>'
     recs += "".join(f'<div class="empty" data-cur="{c}">{"달러" if c == "USD" else "엔화"} 기록이 아직 없어요</div>'
                     for c in ("USD", "JPY") if rows and not any(r[3] == c for r in rows))
     table = ('<section class="card" id="history" style="margin-top:16px"><p class="card-title">환전 기록</p>'
-             + (f'{summ}<div class="recs">{recs}</div>' if rows else '<div class="empty">아직 기록이 없어요. 토스 완료 화면 캡처를 채팅에 올리면 기록돼요</div>')
+             + (f'{summ}<div class="recs">{recs}</div>' if rows else '<div class="empty">아직 기록이 없어요</div>')
              + "</section>")
     # 계획 탭 순서: 목표 카드 → 환전 기록 → (생활 도구 안의) 여행 후 남은 엔화
     return head + top + goals + table + news_card + _tools(ext) + tail + "</main></body></html>"
