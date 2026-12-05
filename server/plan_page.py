@@ -174,7 +174,7 @@ main { position:relative; }
   .page > :first-child { margin-top:0 !important; }
   body.tabbed .tools { margin-top:16px; }
   body.tabbed header { margin-bottom:10px; padding-top:4px; }
-  body.tabbed .curtog { display:inline-flex; gap:2px; padding:2px; border-radius:999px; background:var(--pill); flex:none; }
+  body.tabbed .curtog { cursor:pointer; -webkit-tap-highlight-color:transparent; display:inline-flex; gap:2px; padding:2px; border-radius:999px; background:var(--pill); flex:none; }
   body.tabbed .curtog button { width:30px; height:26px; padding:0; border-radius:999px; background:transparent; color:var(--muted);
     font-size:13px; font-weight:700; }
   body.tabbed .curtog button[aria-selected="true"] { background:var(--accent); color:#fff; }
@@ -914,7 +914,12 @@ APP_JS = """<script>
     try { localStorage.setItem("fx-tab", c); } catch(e) {}
   }
   if (pills.length) {
-    pills.forEach(function(b){ b.addEventListener("click", function(){ pickCur(b.getAttribute("data-cur-btn")); }); });
+    // 다크 모드 버튼처럼 어디를 눌러도 다른 통화로 바뀜
+    document.querySelectorAll(".curtog").forEach(function(t){ t.addEventListener("click", function(){
+      var bs = t.querySelectorAll("[data-cur-btn]"), on = t.querySelector('[aria-selected="true"]') || bs[0];
+      var next = bs[(Array.prototype.indexOf.call(bs, on) + 1) % bs.length];
+      pickCur(next.getAttribute("data-cur-btn"));
+    }); });
     var c0 = "USD"; try { c0 = localStorage.getItem("fx-tab") || "USD"; } catch(e) {}
     if (!document.querySelector('[data-cur-btn="' + c0 + '"]')) c0 = pills[0].getAttribute("data-cur-btn");
     pickCur(c0);
