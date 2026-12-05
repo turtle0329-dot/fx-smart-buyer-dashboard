@@ -280,11 +280,6 @@ main .theme, body.tabbed .theme { position:static; width:40px; height:40px; padd
 .sheet-h { grid-template-columns:56px 1fr 56px; }
 .sheet:not(.editing) .tx form { display:none; }
 body.sheet-open { overflow:hidden; }
-@keyframes swl { from { opacity:.3; transform:translateX(28px); } to { opacity:1; transform:none; } }
-@keyframes swr { from { opacity:.3; transform:translateX(-28px); } to { opacity:1; transform:none; } }
-body.swipe-l .tab-on { animation:swl .2s ease-out; }
-body.swipe-r .tab-on { animation:swr .2s ease-out; }
-@media (prefers-reduced-motion: reduce) { body.swipe-l .tab-on, body.swipe-r .tab-on { animation:none; } }
 body.sheet-open .fab, body.sheet-open .tabbar { display:none !important; }
 .tx-del { background:transparent; color:var(--muted); padding:2px 0 0; font-size:12px; font-weight:600; }
 button.link { background:transparent; color:var(--muted); font-size:13px; font-weight:600; padding:8px; }
@@ -827,8 +822,6 @@ APP_JS = """<script>
       if (i < 0 || i >= ORDER.length) return;
       show(ORDER[i], true);
       history.replaceState(null, "", "#" + ORDER[i]);
-      document.body.classList.remove("swipe-l", "swipe-r"); void document.body.offsetWidth;
-      document.body.classList.add(dx < 0 ? "swipe-l" : "swipe-r");
     }, {passive: true});
   }
   // 계획 탭: 실시간 환율 화면처럼 달러/엔화 전환 (선택은 실시간 화면과 공유)
