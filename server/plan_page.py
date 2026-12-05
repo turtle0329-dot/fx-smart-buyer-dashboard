@@ -120,7 +120,7 @@ main { position:relative; }
 .stat { display:flex; flex-direction:column; gap:2px; padding:10px 12px; border-radius:12px; background:var(--bg); min-width:0; }
 .stat b { font-size:17px; font-weight:800; font-variant-numeric:tabular-nums; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .stat .small { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.why { margin-top:10px; }
+.why { margin-top:10px; display:flex; justify-content:space-between; gap:8px; }
 .week { display:flex; flex-wrap:wrap; gap:10px; align-items:center; justify-content:space-between;
         background:var(--accent-soft); border-radius:10px; padding:12px 14px; margin-top:14px; }
 .week-amt { font-size:20px; font-weight:800; font-variant-numeric:tabular-nums; margin:2px 0; }
@@ -439,7 +439,7 @@ def _goal_card(g: dict, curs: tuple = ()) -> str:
                  f'<span class="small">{escape(sub)}</span></div>' for k, v, sub, c in stats[:3])
     kind = (f'월 {g["monthly_krw"] // 10000:,.0f}만원' if g["type"] == "invest" and g.get("monthly_krw")
             else f'출발 {g.get("deadline") or "미정"}')
-    why = f'{kind} · 최근 120일 중 하위 {g["percentile"] * 100:.0f}%'
+    why = f'최근 120일 중 하위 {g["percentile"] * 100:.0f}%'
     tog = ('<span class="curtog" role="tablist">' + "".join(
         f'<button type="button" role="tab" data-cur-btn="{c}" aria-label="{"달러" if c == "USD" else "엔화"}">{"$" if c == "USD" else "¥"}</button>'
         for c in curs) + '</span>') if len(curs) > 1 else ""
@@ -447,7 +447,7 @@ def _goal_card(g: dict, curs: tuple = ()) -> str:
       <p class="card-title gh"><span>{escape(g["goal"])} <span class="pill {escape(g["level"])}">{escape(_strip_emoji(g["label"]))}</span></span>{tog}</p>
       {hero}
       <div class="stats">{st}</div>
-      <div class="small why">{escape(_strip_emoji(why))}</div>
+      <div class="small why"><span>{escape(_strip_emoji(why))}</span><span>{escape(kind)}</span></div>
     </section>"""
 
 
