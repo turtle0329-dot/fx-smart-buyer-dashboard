@@ -244,13 +244,22 @@ main .theme, body.tabbed .theme { position:static; width:40px; height:40px; padd
 .g-more[open] summary::after { content:" ‹"; }
 .tx-day { font-size:13px; color:var(--muted); font-weight:700; margin:14px 0 2px; }
 .tx-day:first-child { margin-top:4px; }
-.tx { display:flex; align-items:center; gap:12px; padding:9px 0; }
+.tx-sum { display:flex; justify-content:space-between; gap:12px; background:var(--bg); border-radius:14px; padding:12px 14px; margin-bottom:6px; }
+.tx-sum > div { display:flex; flex-direction:column; gap:2px; }
+.tx-sum b { font-size:18px; font-weight:800; font-variant-numeric:tabular-nums; }
+.tx { display:flex; align-items:center; gap:12px; padding:10px 0; }
+.tx-ic { flex:none; width:38px; height:38px; border-radius:50%; display:grid; place-items:center; font-weight:800; font-size:16px;
+         background:var(--accent-soft); color:var(--accent); }
+.tx-ic.JPY { background:rgba(0,180,140,.14); color:#00a37a; }
+.tx-ic.sale { background:rgba(240,68,82,.12); color:var(--up); }
 .tx-l, .tx-r { display:flex; flex-direction:column; }
-.tx-l { flex:1; min-width:0; }
-.tx-r { text-align:right; }
+.tx-l { flex:1; min-width:0; gap:2px; }
+.tx-r { text-align:right; align-items:flex-end; }
 .tx b { font-size:15px; font-variant-numeric:tabular-nums; }
 .tx form { display:block; flex:none; }
-.tx-del { background:transparent; color:var(--muted); padding:4px 2px; font-size:12px; font-weight:600; }
+.tx-more summary { cursor:pointer; color:var(--accent); font-weight:700; font-size:14px; padding:10px 0; list-style:none; text-align:center; }
+#history { padding-bottom:56px; }
+.tx-del { background:transparent; color:var(--muted); padding:2px 0 0; font-size:12px; font-weight:600; }
 button.link { background:transparent; color:var(--muted); font-size:13px; font-weight:600; padding:8px; }
 .logout { margin-top:4px; }
 /* 채팅 (텔레그램 대신 앱에서) — 최소한으로 */
@@ -906,33 +915,56 @@ def render(plan: dict | None, cfg, error: str | None, msg: str, ext: dict | None
         rate_hint = f'{first["rate"] * (100 if first["currency"] == "JPY" else 1):.2f}'
     def line(kind: str, x: dict) -> str:
         c = x["currency"]
-        name = ("달러" if c == "USD" else "엔화") + (" 판매" if kind == "sale" else " 구매")
-        amt = f'${x["foreign"]:,.2f}' if c == "USD" else f'¥{x["foreign"]:,.0f}'
+        amt = (f'{x["foreign"]:,.2f}'.removesuffix(".00") + "달러") if c == "USD" else f'{x["foreign"]:,.0f}엔'
+        verb = "팔았어요" if kind == "sale" else "샀어요"
         won = f'+{x["krw"]:,.0f}원' if kind == "sale" else f'{x["krw"]:,.0f}원'
         act = "/plan/delete_sale" if kind == "sale" else "/plan/delete"
-        return (f'<div class="tx" data-cur="{c}"><div class="tx-l"><b>{name}</b>'
-                f'<span class="small">{escape(fmt(c, x["rate"]))}</span></div>'
-                f'<div class="tx-r"><b>{amt}</b><span class="small{" up" if kind == "sale" else ""}">{won}</span></div>'
+        icon = ("$" if c == "USD" else "¥")
+        return (f'<div class="tx" data-cur="{c}"><span class="tx-ic {c}{" sale" if kind == "sale" else ""}">{icon}</span>'
+                f'<div class="tx-l"><b>{amt} {verb}</b>'
+                f'<span class="small">{int(x["date"][5:7])}월 {int(x["date"][8:10])}일 · {escape(_short_rate(c, x["rate"]))}{"(100엔)" if c == "JPY" else ""}에</span></div>'
+                f'<div class="tx-r"><b class="{"up" if kind == "sale" else ""}">{won}</b>'
                 f'<form method="post" action="{act}" onsubmit="return confirm(\'이 기록을 지울까요?\')">'
                 f'<input type="hidden" name="date" value="{escape(x["date"])}"><input type="hidden" name="cur" value="{c}">'
                 f'<input type="hidden" name="foreign" value="{x["foreign"]}"><input type="hidden" name="rate" value="{x["rate"]}">'
-                f'<button class="tx-del" aria-label="삭제">삭제</button></form></div>')
+                f'<button class="tx-del" aria-label="삭제">삭제</button></form></div></div>')
 
     purchases = list(reversed(plan["purchases"]))
     rows = [(p["date"], 0, line("buy", p), p["currency"]) for p in purchases] + \
            [(x["date"], 1, line("sale", x), x["currency"]) for x in plan.get("sales", [])]
     rows.sort(key=lambda r: (r[0], r[1]), reverse=True)  # 최신순, 같은 날은 판매가 위
-    recs, day = "", None
+    # 위: 통화별 한 줄 요약 (선택한 통화만 보임)
+    summ = ""
+    for c in ("USD", "JPY"):
+        mine = [p for p in plan["purchases"] if p["currency"] == c]
+        if mine:
+            f = sum(p["foreign"] for p in mine)
+            k = sum(p["krw"] for p in mine)
+            fx = f"${f:,.2f}" if c == "USD" else f"¥{f:,.0f}"
+            summ += (f'<div class="tx-sum" data-cur="{c}"><div><span class="small">총 {len(mine)}번 환전</span><b>{fx}</b></div>'
+                     f'<div style="text-align:right"><span class="small">쓴 원화</span><b>{k:,.0f}원</b></div></div>')
+    # 달별로 묶기, 처음 8건만 보이고 나머지는 '전체 보기'
+    recs, month, n = "", None, 0
+    more = ""
     for d, _, h, c in rows:
-        if d != day:
-            day = d
-            curs = " ".join(sorted({r[3] for r in rows if r[0] == d}))
-            recs += f'<div class="tx-day" data-cur="{curs}">{int(d[5:7])}월 {int(d[8:10])}일</div>'
-        recs += h
+        target = "recs" if n < 8 else "more"
+        piece = ""
+        if d[:7] != month:
+            month = d[:7]
+            curs = " ".join(sorted({r[3] for r in rows if r[0][:7] == month}))
+            piece += f'<div class="tx-day" data-cur="{curs}">{int(month[:4])}년 {int(month[5:7])}월</div>'
+        piece += h
+        if target == "recs":
+            recs += piece
+        else:
+            more += piece
+        n += 1
+    if more:
+        recs += f'<details class="tx-more"><summary>전체 보기 ({len(rows)}건)</summary>{more}</details>'
     recs += "".join(f'<div class="empty" data-cur="{c}">{"달러" if c == "USD" else "엔화"} 기록이 아직 없어요</div>'
                     for c in ("USD", "JPY") if rows and not any(r[3] == c for r in rows))
     table = ('<section class="card" id="history" style="margin-top:16px"><p class="card-title">환전 기록</p>'
-             + (f'<div class="recs">{recs}</div>' if rows else '<div class="empty">아직 기록이 없어요</div>')
+             + (f'{summ}<div class="recs">{recs}</div>' if rows else '<div class="empty">아직 기록이 없어요. 토스 완료 화면 캡처를 채팅에 올리면 기록돼요</div>')
              + "</section>")
     # 계획 탭 순서: 목표 카드 → 환전 기록 → (생활 도구 안의) 여행 후 남은 엔화
     return head + top + goals + table + news_card + _tools(ext) + tail + "</main></body></html>"
