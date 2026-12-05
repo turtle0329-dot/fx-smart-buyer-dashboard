@@ -147,7 +147,8 @@ main { position:relative; }
          font-weight:700; text-decoration:none; padding:17px; border-radius:16px; letter-spacing:-.3px; }
 .tp-go:active { background:#1b64da; }
 .tp-alt { text-align:center; font-size:13px; color:var(--muted); margin-top:10px; }
-.curpick { display:none; }
+.curtog { display:none; }
+.gh { display:flex; align-items:center; justify-content:space-between; gap:8px; }
 .install { display:none; align-items:center; gap:10px; background:var(--card); border:1px solid var(--line);
            border-radius:14px; padding:10px 12px; margin-bottom:14px; font-size:13px; }
 .install img { width:36px; height:36px; border-radius:9px; flex:none; }
@@ -173,12 +174,10 @@ main { position:relative; }
   .page > :first-child { margin-top:0 !important; }
   body.tabbed .tools { margin-top:16px; }
   body.tabbed header { margin-bottom:10px; padding-top:4px; }
-  body.tabbed .curpick { display:flex; justify-content:center; margin:0 0 12px; }
-  body.tabbed .curpick .pills { display:inline-flex; gap:2px; background:var(--card); border:1px solid var(--line);
-                                border-radius:999px; padding:4px; }
-  body.tabbed .curpick button { background:transparent; color:var(--muted); padding:6px 16px; border-radius:999px; font-size:13px; }
-  body.tabbed .curpick button[aria-selected="true"] { background:var(--accent); color:#fff; }
-  :root[data-theme="dark"] body.tabbed .curpick button[aria-selected="true"] { box-shadow:0 0 6px rgba(76,141,246,.22); }
+  body.tabbed .curtog { display:inline-flex; gap:2px; padding:2px; border-radius:999px; background:var(--pill); flex:none; }
+  body.tabbed .curtog button { width:30px; height:26px; padding:0; border-radius:999px; background:transparent; color:var(--muted);
+    font-size:13px; font-weight:700; }
+  body.tabbed .curtog button[aria-selected="true"] { background:var(--accent); color:#fff; }
   body.tabbed.cur-filter [data-cur]:not(.cur-on) { display:none !important; }
   body.tabbed header h1 { font-size:19px; }
   body.tabbed header .sub { display:none; }
@@ -402,7 +401,7 @@ def _man(krw: float) -> str:
     return f"{krw / 10000:,.1f}만원".replace(".0만", "만") if krw >= 10000 else f"{krw:,.0f}원"
 
 
-def _goal_card(g: dict) -> str:
+def _goal_card(g: dict, curs: tuple = ()) -> str:
     """목표 카드: 맨 위 '이번 주 토스에 걸어 둘 환율' → 아래 숫자 3칸 (한눈에)."""
     cur = g["currency"]
     budget, spent = g.get("budget_krw"), g.get("spent_krw") or 0
@@ -440,10 +439,12 @@ def _goal_card(g: dict) -> str:
                  f'<span class="small">{escape(sub)}</span></div>' for k, v, sub, c in stats[:3])
     kind = (f'월 {g["monthly_krw"] // 10000:,.0f}만원' if g["type"] == "invest" and g.get("monthly_krw")
             else f'출발 {g.get("deadline") or "미정"}')
-    why = f'최근 120일 중 하위 {g["percentile"] * 100:.0f}%'
+    why = f'{kind} · 최근 120일 중 하위 {g["percentile"] * 100:.0f}%'
+    tog = ('<span class="curtog" role="tablist">' + "".join(
+        f'<button type="button" role="tab" data-cur-btn="{c}" aria-label="{"달러" if c == "USD" else "엔화"}">{"$" if c == "USD" else "¥"}</button>'
+        for c in curs) + '</span>') if len(curs) > 1 else ""
     return f"""<section class="card" data-cur="{escape(cur)}">
-      <p class="card-title">{escape(g["goal"])} <span class="pill {escape(g["level"])}">{escape(_strip_emoji(g["label"]))}</span>
-        <span class="card-sub" style="float:right;margin:4px 0 0">{escape(kind)}</span></p>
+      <p class="card-title gh"><span>{escape(g["goal"])} <span class="pill {escape(g["level"])}">{escape(_strip_emoji(g["label"]))}</span></span>{tog}</p>
       {hero}
       <div class="stats">{st}</div>
       <div class="small why">{escape(_strip_emoji(why))}</div>
@@ -800,11 +801,10 @@ APP_JS = """<script>
   }
   // 폰: 아래 탭을 누르면 그 탭의 카드만 보임 (PC는 전체 표시)
   var tabs = document.querySelectorAll(".tabbar a");
-  var MAP = {curpick:"plan", plan:"plan", leftover:"plan", autorec:"plan", record:"plan", history:"plan", logout:"plan", world:"world",
+  var MAP = {plan:"plan", leftover:"plan", autorec:"plan", record:"plan", history:"plan", logout:"plan", world:"world",
              calc:"plan", alerts:"alerts", appnoti:"alerts", act:"plan", report:"report"};
   var mq = matchMedia("(max-width: 640px)"), cur = "plan";
   Object.keys(MAP).forEach(function(id){ var el = document.getElementById(id); if (el) el.setAttribute("data-sec", MAP[id]); });
-  var cp = document.getElementById("curpick"); if (cp) cp.setAttribute("data-sec", "plan world");  // 계획·정세 탭에 전환 버튼
   // 폰: 네 탭을 옆으로 나란히 놓고(웹툰처럼 손가락을 따라 넘어감), PC는 그대로 한 화면
   var ORDER = ["plan", "world", "alerts", "report"], pager = null;
   if (mq.matches) {
@@ -829,7 +829,6 @@ APP_JS = """<script>
       pager.idx = ORDER.indexOf(cur);
       tabs.forEach(function(a){ a.classList.toggle("on", a.dataset.tab === cur); });
       var hh = document.querySelector("header h1"); if (hh) hh.textContent = ({plan:"환전 계획", world:"정세", alerts:"알림", report:"리포트"})[cur];
-      if (cp) cp.classList.toggle("tab-on", cur === "plan" || cur === "world");
       place(0, false); fitHeight();
       try { localStorage.setItem("fx-plantab", cur); } catch(e) {}
       if (top) scrollTo(0, 0);
@@ -864,7 +863,7 @@ APP_JS = """<script>
         var t = e.touches[0], el = e.target;
         skip = e.touches.length > 1 || document.body.classList.contains("sheet-open")
           || (document.getElementById("assist") && !document.getElementById("assist").hidden)
-          || !!(el.closest && el.closest("input, textarea, select, .tiles, .scroll, .curpick, .chips, .tabbar"));
+          || !!(el.closest && el.closest("input, textarea, select, .tiles, .scroll, .curtog, .chips, .tabbar"));
         sx = t.clientX; sy = t.clientY; st = Date.now(); lock = null; dxNow = 0;
       }, {passive: true});
       document.addEventListener("touchmove", function(e){
@@ -1024,16 +1023,13 @@ def render(plan: dict | None, cfg, error: str | None, msg: str, ext: dict | None
 
     upd = dt.datetime.fromtimestamp(plan["updated"], KST).strftime("%m/%d %H:%M")
     curs = [c for c in ("USD", "JPY") if any(g["currency"] == c for g in plan["goals"])]
-    pick = ('<div class="curpick" id="curpick"><div class="pills" role="tablist">'
-            + "".join(f'<button type="button" role="tab" data-cur-btn="{c}">{"$ USD" if c == "USD" else "¥ JPY"}</button>'
-                      for c in curs) + "</div></div>") if len(curs) > 1 else ""
     hold, real = plan.get("holdings"), plan.get("realized") or {}
 
     def enrich(g: dict) -> dict:  # 판매 기록 반영 (같은 통화 목표가 하나일 때만)
         if hold is None or sum(x["currency"] == g["currency"] for x in plan["goals"]) != 1:
             return g
         return dict(g, held=tuple(hold.get(g["currency"], (0.0, 0.0))), realized=real.get(g["currency"]))
-    goals = pick + '<div class="goals" id="plan">' + "".join(_goal_card(enrich(g)) for g in plan["goals"]) + "</div>"
+    goals = '<div class="goals" id="plan">' + "".join(_goal_card(enrich(g), tuple(curs)) for g in plan["goals"]) + "</div>"
 
     news_card = _world_card(plan, upd, (ext or {}).get("macro"))
 
