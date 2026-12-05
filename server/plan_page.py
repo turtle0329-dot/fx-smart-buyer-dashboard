@@ -783,7 +783,8 @@ APP_JS = """<script>
   var hid = 0;
   document.addEventListener("visibilitychange", function(){
     if (document.hidden) hid = Date.now();
-    else if (hid && Date.now() - hid > 60000 && !document.activeElement.matches("input")) location.reload();
+    else if (hid && Date.now() - hid > 60000 && !document.activeElement.matches("input")) location.replace(location.pathname + location.search);
+    else if (hid && Date.now() - hid > 5000 && window.fxHome) window.fxHome();  // 잠깐 나갔다 와도 환전 계획으로
   });
   // 홈 화면에 추가 안내 (폰 브라우저에서만, 닫으면 다시 안 보임)
   var box = document.getElementById("install");
@@ -830,7 +831,6 @@ APP_JS = """<script>
       tabs.forEach(function(a){ a.classList.toggle("on", a.dataset.tab === cur); });
       var hh = document.querySelector("header h1"); if (hh) hh.textContent = ({plan:"환전 계획", world:"정세", alerts:"알림", report:"리포트"})[cur];
       place(0, false); fitHeight();
-      try { localStorage.setItem("fx-plantab", cur); } catch(e) {}
       if (top) scrollTo(0, 0);
       return;
     }
@@ -840,19 +840,19 @@ APP_JS = """<script>
     if (!mq.matches) { document.body.classList.remove("tabbed"); return; }
     document.body.classList.add("tabbed");
     document.querySelectorAll("[data-sec]").forEach(function(el){ el.classList.toggle("tab-on", el.getAttribute("data-sec").split(" ").indexOf(cur) >= 0); });
-    try { localStorage.setItem("fx-plantab", cur); } catch(e) {}
     if (top) scrollTo(0, 0);
   }
   if (tabs.length) {
     tabs.forEach(function(a){ a.addEventListener("click", function(e){
       if (!mq.matches) return;            // PC: 원래처럼 해당 위치로 이동
       e.preventDefault(); show(a.dataset.tab, true);
-      history.replaceState(null, "", "#" + a.dataset.tab);
     }); });
-    var h = location.hash.slice(1), saved = "plan";
-    try { saved = localStorage.getItem("fx-plantab") || "plan"; } catch(e) {}
-    show(MAP[h] ? h : saved, false);
+    // 폰: 앱을 열면 항상 환전 계획부터. 알림·리포트 링크처럼 #탭이 붙어 온 경우만 그 탭을 열고, 주소에서는 지움
+    var h = location.hash.slice(1);
+    show(MAP[h] ? h : "plan", false);
+    if (h && mq.matches) history.replaceState(history.state, "", location.pathname + location.search);
     if (MAP[h] && mq.matches) { var el = document.getElementById(h); if (el) setTimeout(function(){ el.scrollIntoView(); }, 0); }
+    window.fxHome = function(){ if (mq.matches && !document.body.classList.contains("sheet-open") && cur !== "plan") show("plan", true); };
     (mq.addEventListener ? mq.addEventListener("change", function(){ show(cur, false); }) : mq.addListener(function(){ show(cur, false); }));
     // 폰: 손가락을 따라 옆 탭이 같이 들어오고, 충분히 밀면 그 탭에서 멈춤
     var sx = 0, sy = 0, st = 0, skip = true, lock = null, dxNow = 0, off = 0, nb = null;
@@ -894,7 +894,7 @@ APP_JS = """<script>
         place(0, true);
         setTimeout(function(){
           ORDER.forEach(function(k){ pager.pages[k].style.transform = ""; });
-          if (go) { if (off) scrollTo(0, scrollY - off); show(ORDER[i], false); history.replaceState(null, "", "#" + ORDER[i]); }
+          if (go) { if (off) scrollTo(0, scrollY - off); show(ORDER[i], false); }
           else fitHeight();
           lock = null;
         }, 270);
