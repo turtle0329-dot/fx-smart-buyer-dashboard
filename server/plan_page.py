@@ -6,7 +6,7 @@ import json
 import re
 from html import escape
 
-from fxbuyer import extras, freeview, livemarket, market
+from fxbuyer import freeview, livemarket, market
 
 KST = dt.timezone(dt.timedelta(hours=9))
 
@@ -90,6 +90,8 @@ button.ghost { background:transparent; color:var(--muted); border:1px solid var(
 .save { font-size:24px; font-weight:800; font-variant-numeric:tabular-nums; }
 .cum { display:flex; flex-direction:column; gap:2px; padding:12px 14px; margin:4px 0 12px; border-radius:14px; background:var(--track); }
 .cum b { font-size:20px; font-weight:800; font-variant-numeric:tabular-nums; }
+.pl { font-size:22px; font-weight:700; letter-spacing:-.4px; font-variant-numeric:tabular-nums; margin:2px 0; }
+.pl-s { font-size:13px; font-variant-numeric:tabular-nums; }
 .gain { color:var(--accent) !important; }
 .loss { color:var(--up) !important; }
 .advice { white-space:pre-line; font-size:14px; background:var(--accent-soft); border-radius:10px; padding:12px 14px; margin-top:12px; }
@@ -502,6 +504,14 @@ def _gl(v: float) -> str:
     return "gain" if v >= 1 else "loss" if v <= -1 else ""
 
 
+def _pl(v: float, base: float) -> str:
+    """토스처럼 '+1,234원 (0.52%)' / '-904원 (0.61%)'. 아낌 = 파랑, 더 씀 = 빨강."""
+    if abs(v) < 1:
+        return '<span>0원</span>'
+    pct = f" ({abs(v) / base * 100:.2f}%)" if base else ""
+    return f'<span class="{_gl(v)}">{v:+,.0f}원{pct}</span>'
+
+
 def _report_card(x: dict) -> str:
     r = x["report"]
     ms = sorted(x["months"])
@@ -519,21 +529,20 @@ def _report_card(x: dict) -> str:
         for it in r["items"]:
             c = it["cur"]
             fx = f'${it["foreign"]:,.2f}' if c == "USD" else f'¥{it["foreign"]:,.0f}'
-            vs = (f'<span class="{_gl(it["save_mean"])}">{escape(extras.won(it["save_mean"]))}</span>'
-                  if it["mean"] is not None else "")
+            vs = _pl(it["save_mean"], it["krw"]) if it["mean"] is not None else ""
             lis += (f'<div class="tx" data-cur="{c}"><span class="tx-ic {c}">{"$" if c == "USD" else "¥"}</span>'
                     f'<div class="tx-l"><b>{fx}</b><span class="small">{it["count"]}번 · 평균 {escape(_short_rate(c, it["avg"]))}</span></div>'
-                    f'<div class="tx-r col"><span class="tx-won">{it["krw"]:,.0f}원</span>' + (f'<span class="small">월평균 대비 {vs}</span>' if vs else "") + '</div></div>')
-        has = any(it["first"] is not None for it in r["items"])
-        total = (f'<div class="small">1일에 몰아 샀을 때보다</div><div class="save {_gl(r["save_first"])}">{escape(extras.won(r["save_first"]))}</div>') if has else ""
+                    f'<div class="tx-r col"><span class="tx-won">{it["krw"]:,.0f}원</span>' + (f'<span class="pl-s">{vs}</span>' if vs else "") + '</div></div>')
+        krw = sum(it["krw"] for it in r["items"] if it["first"] is not None)
+        has = krw > 0
+        total = (f'<div class="small">1일에 몰아 샀을 때보다</div><div class="pl">{_pl(r["save_first"], krw)}</div>') if has else ""
         body = total + lis
     tot = x.get("report_total") or {}
     cum = ""
     if tot.get("months"):
-        pct = tot["save_mean"] / tot["krw"] * 100 if tot.get("krw") else 0
-        miss = ""
-        cum = (f'<div class="cum"><span class="small">지금까지 월평균 환율 대비 ({len(tot["months"])}개월)</span>'
-               f'<b class="{_gl(tot["save_mean"])}">{escape(extras.won(tot["save_mean"]))}</b><span class="small">{tot["krw"]:,.0f}원 중 {pct:+.2f}%{miss}</span></div>')
+        cum = (f'<div class="cum"><span class="small">지금까지 월평균 환율 대비 · {len(tot["months"])}개월</span>'
+               f'<div class="pl">{_pl(tot["save_mean"], tot.get("krw") or 0)}</div>'
+               f'<span class="small">환전 {tot["krw"]:,.0f}원</span></div>')
     return f"""<section class="card wide" id="report"><p class="card-title">월별 환전</p>
       {cum}{sel}<div style="margin-top:12px">{body}</div></section>"""
 
