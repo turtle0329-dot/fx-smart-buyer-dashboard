@@ -92,8 +92,8 @@ button.ghost { background:transparent; color:var(--muted); border:1px solid var(
 .cum b { font-size:20px; font-weight:800; font-variant-numeric:tabular-nums; }
 .pl { font-size:22px; font-weight:700; letter-spacing:-.4px; font-variant-numeric:tabular-nums; margin:2px 0; }
 .pl-s { font-size:13px; font-variant-numeric:tabular-nums; }
-.gain { color:var(--accent) !important; }
-.loss { color:var(--up) !important; }
+.gain { color:var(--up) !important; }
+.loss { color:var(--accent) !important; }
 .advice { white-space:pre-line; font-size:14px; background:var(--accent-soft); border-radius:10px; padding:12px 14px; margin-top:12px; }
 .scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; }
 .scroll table { min-width:560px; }
@@ -505,7 +505,7 @@ def _gl(v: float) -> str:
 
 
 def _pl(v: float, base: float) -> str:
-    """토스처럼 '+1,234원 (0.52%)' / '-904원 (0.61%)'. 아낌 = 파랑, 더 씀 = 빨강."""
+    """토스처럼 '+1,234원 (0.52%)' / '-904원 (0.61%)'. + 빨강, - 파랑 (주식 앱 방식)."""
     if abs(v) < 1:
         return '<span>0원</span>'
     pct = f" ({abs(v) / base * 100:.2f}%)" if base else ""
