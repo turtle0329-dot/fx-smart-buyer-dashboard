@@ -863,7 +863,9 @@ APP_JS = """<script>
         var t = e.touches[0], el = e.target;
         skip = e.touches.length > 1 || document.body.classList.contains("sheet-open")
           || (document.getElementById("assist") && !document.getElementById("assist").hidden)
-          || !!(el.closest && el.closest("input, textarea, select, .tiles, .scroll, .curtog, .chips, .tabbar"));
+          || !!(el.closest && el.closest("input, textarea, select, .curtog, .tabbar"));
+        var sc = el.closest && el.closest(".scroll, .chips");  // 가로로 실제 넘칠 때만 그 안에서 스크롤
+        if (sc && sc.scrollWidth > sc.clientWidth + 2) skip = true;
         sx = t.clientX; sy = t.clientY; st = Date.now(); lock = null; dxNow = 0;
       }, {passive: true});
       document.addEventListener("touchmove", function(e){
